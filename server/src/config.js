@@ -1,16 +1,36 @@
+// Every knob the server reads, in one place, with safe defaults for local development.
+const WEAK_SECRETS = new Set(['change-me', 'changeme', 'secret', 'password', 'test', 'dev']);
+
 export function loadConfig(env = process.env) {
-  if (!env.JWT_SECRET) throw new Error('JWT_SECRET is not set (see .env.example)');
+  const secret = env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET is not set (see .env.example for how to generate one)');
+  // A guessable signing key means anyone can mint a token for any user, including an admin.
+  if (env.NODE_ENV === 'production' && (secret.length < 32 || WEAK_SECRETS.has(secret.toLowerCase()))) {
+    throw new Error('JWT_SECRET is too weak: use at least 32 random characters (see .env.example)');
+  }
+
   return {
-    jwtSecret: env.JWT_SECRET,
+    jwtSecret: secret,
     // Emails (comma separated) that become admins when they sign up. Never taken from a request.
     adminEmails: (env.ADMIN_EMAILS ?? '')
       .split(',')
       .map((e) => e.trim().toLowerCase())
       .filter(Boolean),
-    // Set TRUST_PROXY=1 behind a load balancer so rate limits see the real client address.
+    // Number of proxies in front of us. 1 behind a PaaS load balancer, so rate limits see the real
+    // client address instead of lumping every fan together under the balancer's IP.
     trustProxy: Number(env.TRUST_PROXY ?? 0),
-    authRateMax: Number(env.AUTH_RATE_MAX ?? 20), // signup/login attempts per minute per address
-    commentaryPerMinute: Number(env.COMMENTARY_LLM_PER_MIN ?? 20), // AI commentary calls per minute (free-tier budget)
+    authRateMax: Number(env.AUTH_RATE_MAX ?? 100), // signup/login attempts per minute per address
+    publicRateMax: Number(env.PUBLIC_RATE_MAX ?? 600), // reads per minute per address
+    // Browser origins allowed to call the API. Empty = same-origin only (production serves the
+    // built client from this process). Vite's dev server needs an entry here.
+    corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+    maxWsPerIp: Number(env.MAX_WS_PER_IP ?? 50),
+    commentaryPerMinute: Number(env.COMMENTARY_LLM_PER_MIN ?? 20), // AI commentary calls per minute
+    moderationPerMinute: Number(env.MODERATION_LLM_PER_MIN ?? 60), // AI moderation calls per minute
+    askPerMinute: Number(env.ASK_LLM_PER_MIN ?? 30), // AI Ask calls per minute (all fans together)
     // Any OpenAI-compatible provider. Without an API key the app runs on its non-AI fallbacks.
     llm: env.LLM_API_KEY
       ? {
