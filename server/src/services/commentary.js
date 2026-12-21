@@ -125,7 +125,9 @@ export function createCommentary({
     await pool.query('UPDATE balls SET commentary = $3, commentary_source = $4 WHERE match_id = $1 AND seq = $2', [
       ball.matchId, ball.seq, text, source,
     ]);
-    bus.emit('message', { matchId: ball.matchId, message: { type: 'commentary', seq: ball.seq, text, source } });
+    // `ballSeq`, not `seq`: only ball messages carry `seq`, so a client watching the ball sequence
+    // never sees a commentary frame repeat a number it has already counted.
+    bus.emit('message', { matchId: ball.matchId, message: { type: 'commentary', ballSeq: ball.seq, text, source } });
     return { text, source };
   }
 

@@ -11,6 +11,15 @@ import { TEAMS } from '../sim/teams.js';
 import { buildFacts } from './facts.js';
 import { numbersIn, ungroundedNumbers } from './grounding.js';
 import { plural } from './text.js';
+import { createSlidingWindowLimiter } from '../ratelimit.js';
+
+// Untrusted text never reaches the model raw.
+const sanitizeQuestion = (q) =>
+  q
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replaceAll('<question>', '')
+    .replaceAll('</question>', '')
+    .slice(0, 300);
 
 export const REFUSAL = "I can only answer from this match's data.";
 export const UNAVAILABLE = 'The AI helper is unavailable right now. I can still answer: the score, top scorer, best bowler, wickets, run rate, target or last ball.';
@@ -225,17 +234,27 @@ export function validateAiAnswer(reply, facts) {
   return anchored ? answer : null;
 }
 
-export function createAsker({ pool, llm = null, model, log = console }) {
+// `perMinute` and `maxConcurrent` are a shared budget across ALL fans: a question flood cannot drain
+// the provider's free tier. When it is spent, fans still get the direct answers and the refusal.
+export function createAsker({ pool, llm = null, model, perMinute = 30, maxConcurrent = 4, log = console, now = Date.now }) {
   const cache = new Map(); // `${matchId}|${seq}|${question}` -> result; cleared when a new ball arrives
   const cacheSeq = new Map();
+  const budget = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
+  let inFlight = 0;
 
   async function viaAi(question, facts) {
     if (!llm) return { answer: UNAVAILABLE, source: 'fallback' };
+    if (inFlight >= maxConcurrent || !budget.hit('ai').allowed) {
+      log.warn?.('ask: AI budget spent, answering with the refusal');
+      return { answer: UNAVAILABLE, source: 'fallback' };
+    }
+    inFlight++;
     try {
       const text = await llm.complete({
         model,
         system: SYSTEM,
-        user: `FACTS:\n${JSON.stringify(facts)}\n\n<question>${question.replaceAll('</question>', '')}</question>`,
+        // The question is quoted as data, stripped of control characters and both tag forms.
+        user: `FACTS:\n${JSON.stringify(facts)}\n\n<question>${sanitizeQuestion(question)}</question>`,
         maxTokens: 220,
         timeoutMs: 8000,
       });
@@ -244,6 +263,8 @@ export function createAsker({ pool, llm = null, model, log = console }) {
     } catch (err) {
       log.warn?.(`ask: AI unavailable (${err.message})`);
       return { answer: UNAVAILABLE, source: 'fallback' };
+    } finally {
+      inFlight--;
     }
   }
 
