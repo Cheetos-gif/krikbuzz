@@ -2,6 +2,10 @@
 //
 // Connect: /ws?matchId=demo&since=41  (since = the last seq the fan has; omit it for live only)
 //
+// Replay is capped at MAX_REPLAY balls. A fan further behind than that (a cold client sending
+// since=0 against days of history) is told to refetch the scoreboard over HTTP with a `resync`
+// message and then joins live, instead of us pulling tens of thousands of rows per fan.
+//
 // Every fan is either "catching up" or "live".
 //  - catching up: new live balls wait in a per-fan queue while we read the missed balls from Postgres
 //  - live:        each new ball is sent straight away
@@ -10,44 +14,64 @@
 // source of truth: if a live ball ever arrives with a gap in seq, we re-read from Postgres.
 import { WebSocketServer } from 'ws';
 import { bus } from './bus.js';
-import { ballsSince } from './store.js';
+import { MAX_PAGE, ballsSince } from './store.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_BUFFERED_BYTES = 1_000_000; // a fan this far behind is dropped; they reconnect and replay
+const MAX_REPLAY = 2000; // balls replayed on reconnect before we tell the fan to resync instead
+const MAX_FRAME_BYTES = 4096; // we expect no client messages at all; refuse anything large
 
-export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, log = console }) {
-  const wss = new WebSocketServer({ noServer: true });
+export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp = 50, maxReplay = MAX_REPLAY, log = console }) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
   const fansByMatch = new Map(); // matchId -> Set<fan>
+  const countByIp = new Map(); // ip -> open connections, so one client cannot hold every slot
 
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname !== '/ws') return socket.destroy();
-    wss.handleUpgrade(req, socket, head, (ws) => onConnect(ws, url.searchParams));
+    const ip = req.socket.remoteAddress ?? 'unknown';
+    if ((countByIp.get(ip) ?? 0) >= maxPerIp) {
+      socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+      return socket.destroy();
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => onConnect(ws, url.searchParams, ip));
   });
 
-  async function onConnect(ws, params) {
+  async function onConnect(ws, params, ip) {
     ws.on('error', () => ws.terminate()); // before any await, so a socket error can never crash the process
+    // The hub only pushes; a client that sends data is confused or hostile.
+    ws.on('message', () => ws.close(1003, 'this socket does not accept messages'));
     const matchId = params.get('matchId');
-    const sinceRaw = params.get('since');
-    if (!matchId || (sinceRaw !== null && !/^\d+$/.test(sinceRaw))) return ws.close(1008, 'bad matchId or since');
+    // An absent OR empty `since` means "live only": clients commonly send `&since=` when they have
+    // nothing yet, and closing the socket for that would look like a total realtime failure.
+    const sinceRaw = params.get('since') || null;
+    if (!matchId || (sinceRaw !== null && !/^\d{1,10}$/.test(sinceRaw))) return ws.close(1008, 'bad matchId or since');
 
     try {
       const { rows } = await pool.query('SELECT last_seq FROM matches WHERE id = $1', [matchId]);
       if (!rows[0]) return ws.close(1008, 'unknown match');
 
+      const newestSeq = rows[0].last_seq;
       const fan = {
         ws,
         matchId,
+        newestSeq,
         mode: 'catching',
         // No `since`: live only. A `since` ahead of the database (e.g. after a data reset) is clamped.
-        lastSeq: sinceRaw === null ? rows[0].last_seq : Math.min(Number(sinceRaw), rows[0].last_seq),
+        lastSeq: sinceRaw === null ? newestSeq : Math.min(Number(sinceRaw), newestSeq),
         queue: [],
         alive: true,
       };
       if (!fansByMatch.has(matchId)) fansByMatch.set(matchId, new Set());
       fansByMatch.get(matchId).add(fan); // joined before reading, so no ball can be missed
+      countByIp.set(ip, (countByIp.get(ip) ?? 0) + 1);
       ws.on('pong', () => (fan.alive = true));
-      ws.on('close', () => fansByMatch.get(matchId)?.delete(fan));
+      ws.on('close', () => {
+        fansByMatch.get(matchId)?.delete(fan);
+        const left = (countByIp.get(ip) ?? 1) - 1;
+        if (left > 0) countByIp.set(ip, left);
+        else countByIp.delete(ip);
+      });
 
       await catchUp(fan);
     } catch (err) {
@@ -62,10 +86,25 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, log = cons
     if (fan.ws.bufferedAmount > MAX_BUFFERED_BYTES) fan.ws.terminate();
   };
 
+  // Replays everything the fan missed, then switches them to live. Bounded: a fan further behind
+  // than MAX_REPLAY is resynced instead, so one cold client cannot pull the whole history.
   async function catchUp(fan) {
     fan.mode = 'catching';
+    const floor = fan.newestSeq - maxReplay;
+    if (fan.lastSeq < floor) {
+      fan.lastSeq = floor;
+      fan.ws.send(JSON.stringify({ type: 'resync', fromSeq: floor, reason: 'too far behind to replay' }));
+    }
     while (fan.ws.readyState === fan.ws.OPEN) {
-      for (const ball of await ballsSince(pool, fan.matchId, fan.lastSeq)) {
+      let page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
+      while (page.length === MAX_PAGE) {
+        for (const ball of page) {
+          if (fan.ws.readyState !== fan.ws.OPEN) return;
+          send(fan, JSON.stringify(ball), ball.seq);
+        }
+        page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
+      }
+      for (const ball of page) {
         if (fan.ws.readyState !== fan.ws.OPEN) return;
         send(fan, JSON.stringify(ball), ball.seq);
       }
@@ -93,6 +132,7 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, log = cons
     if (!fans) return;
     const text = JSON.stringify(ball);
     for (const fan of fans) {
+      fan.newestSeq = Math.max(fan.newestSeq, ball.seq); // keeps the replay floor current
       if (fan.ws.readyState !== fan.ws.OPEN) continue;
       if (fan.mode === 'catching') {
         fan.queue.push({ seq: ball.seq, text });

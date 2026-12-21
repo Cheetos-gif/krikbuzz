@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import { BUCKETS } from '../predictions.js';
 import { computeScorecard, formatOvers, runRate } from '../scorecard.js';
-import { ballsSince, inningsBalls } from '../store.js';
+import { MAX_PAGE, ballsSince, inningsBalls } from '../store.js';
 import { bowlBall } from '../sim/runner.js';
 import { asyncRoute } from './util.js';
 import { TEAMS } from '../sim/teams.js';
@@ -72,6 +73,13 @@ export function matchesRouter({ pool, auth }) {
                   : null,
             };
 
+      // Which over a fan can predict right now, so a client never has to guess.
+      const nextOver = Math.floor(card.legalBalls / 6) + 1;
+      const predictionWindow =
+        nextOver < m.overs
+          ? { innings: state.innings, nextOver, buckets: BUCKETS }
+          : { innings: state.innings === 1 ? 2 : state.innings, nextOver: null, buckets: BUCKETS };
+
       res.json({
         id: m.id,
         teamA: m.team_a,
@@ -85,18 +93,34 @@ export function matchesRouter({ pool, auth }) {
         scoreboard: card,
         firstInnings,
         chase,
+        predictionWindow,
       });
     }),
   );
 
+  // Every ball after `since`, oldest first. Paged: the demo match never ends, so an unbounded
+  // `since=0` would return the whole history. `nextSince` and `more` let a client page on.
   router.get(
     '/:id/balls',
     asyncRoute(async (req, res) => {
-      const raw = req.query.since ?? '0';
-      if (!/^\d+$/.test(raw)) return res.status(400).json({ error: 'since must be a non-negative integer' });
+      // An empty `since=` means the same as omitting it: a client with nothing yet starts at 0.
+      const raw = req.query.since || '0';
+      // Capped at int4: `seq` is an integer column, so a bigger number would error in Postgres.
+      if (!/^\d{1,10}$/.test(raw) || Number(raw) > 2_147_483_647)
+        return res.status(400).json({ error: 'since must be a non-negative integer' });
+      const rawLimit = req.query.limit || String(MAX_PAGE);
+      if (!/^\d{1,4}$/.test(rawLimit) || Number(rawLimit) < 1)
+        return res.status(400).json({ error: `limit must be an integer from 1 to ${MAX_PAGE}` });
+
       const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
       if (!rowCount) return res.status(404).json({ error: 'match not found' });
-      res.json({ balls: await ballsSince(pool, req.params.id, Number(raw)) });
+      const limit = Math.min(Number(rawLimit), MAX_PAGE);
+      const balls = await ballsSince(pool, req.params.id, Number(raw), limit);
+      res.json({
+        balls,
+        nextSince: balls.length ? balls.at(-1).seq : Number(raw),
+        more: balls.length === limit,
+      });
     }),
   );
 

@@ -1,6 +1,10 @@
 // Database <-> JSON shapes for balls and matches.
 import { TEAMS } from './sim/teams.js';
 
+// The demo match never ends, so the balls table grows by ~34,500 rows a day. Every read of it is
+// paged: an unbounded `since=0` would otherwise pull the whole history for every fan at once.
+export const MAX_PAGE = 500;
+
 export function rowToBall(r) {
   return {
     type: 'ball',
@@ -33,8 +37,12 @@ export function rowToBall(r) {
   };
 }
 
-export async function ballsSince(pool, matchId, since) {
-  const { rows } = await pool.query('SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq', [matchId, since]);
+// Every ball after `since`, oldest first, at most `limit` of them.
+export async function ballsSince(pool, matchId, since, limit = MAX_PAGE) {
+  const { rows } = await pool.query(
+    'SELECT * FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq LIMIT $3',
+    [matchId, since, Math.min(limit, MAX_PAGE)],
+  );
   return rows.map(rowToBall);
 }
 
