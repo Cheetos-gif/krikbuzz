@@ -1,3 +1,24 @@
 # Krikbuzz Live
 
-Real-time cricket match centre with AI. See docs/PLAN.md and docs/BRIEF.md.
+Real-time cricket match centre with AI: live scoreboard, ball-by-ball feed, predictions, chat and "Ask the match".
+Brief: [docs/BRIEF.md](docs/BRIEF.md). Plan: [docs/PLAN.md](docs/PLAN.md). Learning notes: [WALKTHROUGH.md](WALKTHROUGH.md).
+
+## Run locally
+
+Requires Node 22 and Docker.
+
+```sh
+cp .env.example .env          # then edit if needed
+docker compose up -d          # Postgres (host port 5433) and Redis
+docker compose exec postgres psql -U krikbuzz -c "CREATE DATABASE krikbuzz_test"   # once, for tests
+cd server && npm install
+npm start                     # API on :3000, simulator bowls the `demo` match
+npm test                      # unit + API tests (uses TEST_DATABASE_URL)
+```
+
+## Layout
+
+- `server/src/sim/` ball simulator (pure engine + database runner)
+- `server/src/routes/` HTTP API
+- `server/src/db/schema.sql` Postgres tables
+- `web/` React site (not built yet)
