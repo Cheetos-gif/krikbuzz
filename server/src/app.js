@@ -2,23 +2,29 @@ import express from 'express';
 import helmet from 'helmet';
 import { createAuth } from './auth.js';
 import { createSlidingWindowLimiter } from './ratelimit.js';
+import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
 import { matchesRouter } from './routes/matches.js';
 import { predictionsRouter } from './routes/predictions.js';
 import { HttpError } from './routes/util.js';
+import { createAsker } from './services/ask.js';
 import { createModerator } from './services/moderation.js';
 
 export const CHAT_LIMIT = 5; // messages ...
 export const CHAT_WINDOW_MS = 10_000; // ... per 10 seconds per fan
+export const ASK_LIMIT = 10; // questions ...
+export const ASK_WINDOW_MS = 60_000; // ... per minute per fan (each one may cost an AI call)
 
-// `moderator` and `limiter` can be injected (tests do); by default chat uses the word list only,
-// with a fresh limiter per app.
+// `moderator`, `limiter`, `asker` and `askLimiter` can be injected (tests do). By default chat uses the
+// word list only and Ask answers from the data without an AI, each with a fresh limiter per app.
 export function createApp({
   pool,
   config,
   moderator = createModerator(),
   limiter = createSlidingWindowLimiter({ limit: CHAT_LIMIT, windowMs: CHAT_WINDOW_MS }),
+  asker = createAsker({ pool }),
+  askLimiter = createSlidingWindowLimiter({ limit: ASK_LIMIT, windowMs: ASK_WINDOW_MS }),
 }) {
   const app = express();
   app.set('trust proxy', config.trustProxy);
@@ -32,6 +38,7 @@ export function createApp({
   app.use('/api/matches', matchesRouter({ pool, auth }));
   app.use('/api/matches', predictionsRouter({ pool, auth }));
   app.use('/api/matches', chatRouter({ pool, auth, moderator, limiter }));
+  app.use('/api/matches', aiRouter({ pool, auth, asker, askLimiter }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));
   // eslint-disable-next-line no-unused-vars

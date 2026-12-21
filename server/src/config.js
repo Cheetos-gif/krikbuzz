@@ -10,6 +10,7 @@ export function loadConfig(env = process.env) {
     // Set TRUST_PROXY=1 behind a load balancer so rate limits see the real client address.
     trustProxy: Number(env.TRUST_PROXY ?? 0),
     authRateMax: Number(env.AUTH_RATE_MAX ?? 20), // signup/login attempts per minute per address
+    commentaryPerMinute: Number(env.COMMENTARY_LLM_PER_MIN ?? 20), // AI commentary calls per minute (free-tier budget)
     // Any OpenAI-compatible provider. Without an API key the app runs on its non-AI fallbacks.
     llm: env.LLM_API_KEY
       ? {

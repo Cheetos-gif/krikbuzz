@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=../.env src/index.js",
+    "ai-eval": "node --env-file-if-exists=../.env scripts/ai-eval.js",
     "migrate": "node --env-file-if-exists=../.env src/db/migrate.js",
     "test": "node --env-file-if-exists=../.env --test --test-concurrency=1 \"test/**/*.test.js\""
   },
