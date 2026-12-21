@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=../.env src/index.js",
     "migrate": "node --env-file-if-exists=../.env src/db/migrate.js",
-    "test": "node --env-file-if-exists=../.env --test --test-concurrency=1 test/"
+    "test": "node --env-file-if-exists=../.env --test --test-concurrency=1 \"test/**/*.test.js\""
   },
   "dependencies": {
     "express": "^4.21.2",
