@@ -66,7 +66,7 @@ describe('commentary service', () => {
     cap.stop();
     assert.deepEqual(out, { text: 'FOUR! Aarav Sharma times that beautifully.', source: 'ai' });
     assert.deepEqual(await stored(1), { commentary: out.text, commentary_source: 'ai' });
-    assert.deepEqual(cap.seen.map((m) => m.message), [{ type: 'commentary', seq: 1, text: out.text, source: 'ai' }]);
+    assert.deepEqual(cap.seen.map((m) => m.message), [{ type: 'commentary', ballSeq: 1, text: out.text, source: 'ai' }]);
     // The AI only ever sees this one ball's data.
     assert.deepEqual(JSON.parse(calls[0].user), ballFacts(ball));
   });

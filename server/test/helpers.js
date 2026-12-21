@@ -10,8 +10,17 @@ export async function testPool() {
   return pool;
 }
 
+// DELETE, not TRUNCATE: TRUNCATE needs an exclusive lock on every table, which deadlocks against a
+// hub query still finishing from the previous test.
 export async function resetDb(pool, { overs = 10 } = {}) {
-  await pool.query('TRUNCATE innings_summaries, chat_messages, predictions, balls, matches, users RESTART IDENTITY CASCADE');
+  await pool.query(`
+    DELETE FROM innings_summaries;
+    DELETE FROM chat_messages;
+    DELETE FROM predictions;
+    DELETE FROM balls;
+    DELETE FROM matches;
+    DELETE FROM users;
+  `);
   await ensureMatch(pool, { id: 'demo', overs });
 }
 
@@ -20,5 +29,12 @@ export const testConfig = (overrides = {}) => ({
   adminEmails: ['admin@example.com'],
   trustProxy: 0,
   authRateMax: 1000,
+  publicRateMax: 100000,
+  corsOrigins: ['http://localhost:5173'],
+  maxWsPerIp: 500,
+  commentaryPerMinute: 1000,
+  moderationPerMinute: 1000,
+  askPerMinute: 1000,
+  llm: null,
   ...overrides,
 });

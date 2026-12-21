@@ -23,7 +23,8 @@ async function bowlMany(n, seed = 1) {
 describe('GET /api/health', () => {
   it('answers ok', async () => {
     const res = await request(app).get('/api/health').expect(200);
-    assert.deepEqual(res.body, { status: 'ok' });
+    assert.equal(res.body.status, 'ok');
+    assert.equal(res.body.ai, 'fallback'); // no LLM key in tests; a deploy should report 'enabled'
   });
 });
 
@@ -59,17 +60,52 @@ describe('GET /api/matches/:id/balls', () => {
   it('returns an empty list when the fan is already up to date', async () => {
     await bowlMany(5);
     const res = await request(app).get('/api/matches/demo/balls?since=5').expect(200);
-    assert.deepEqual(res.body, { balls: [] });
+    assert.deepEqual(res.body, { balls: [], nextSince: 5, more: false });
   });
 
-  it('rejects a bad since and an unknown match', async () => {
+  it('rejects a bad since and an unknown match, and answers an out-of-range since with 400 not 500', async () => {
     await request(app).get('/api/matches/demo/balls?since=abc').expect(400);
     await request(app).get('/api/matches/demo/balls?since=-1').expect(400);
+    await request(app).get('/api/matches/demo/balls?since=99999999999999').expect(400); // bigger than an int column
+    await request(app).get('/api/matches/demo/balls?limit=0').expect(400);
     await request(app).get('/api/matches/nope/balls').expect(404);
+  });
+
+  it('treats an empty since as 0, so a client with nothing yet still gets the feed', async () => {
+    await bowlMany(3);
+    const res = await request(app).get('/api/matches/demo/balls?since=').expect(200);
+    assert.deepEqual(res.body.balls.map((b) => b.seq), [1, 2, 3]);
+  });
+
+  it('pages a long history instead of returning every ball ever bowled', async () => {
+    await bowlMany(40);
+    const first = await request(app).get('/api/matches/demo/balls?limit=25').expect(200);
+    assert.equal(first.body.balls.length, 25);
+    assert.equal(first.body.more, true);
+    assert.equal(first.body.nextSince, 25);
+    const rest = await request(app).get(`/api/matches/demo/balls?since=${first.body.nextSince}&limit=25`).expect(200);
+    assert.deepEqual(rest.body.balls.map((b) => b.seq), Array.from({ length: 15 }, (_, i) => 26 + i));
+    assert.equal(rest.body.more, false);
+  });
+
+  it('clamps an oversized limit to the hard page cap rather than rejecting it', async () => {
+    await bowlMany(12);
+    const res = await request(app).get('/api/matches/demo/balls?limit=9999').expect(200);
+    assert.equal(res.body.balls.length, 12);
+    assert.equal(res.body.more, false); // 12 < the 500-row cap, so there is nothing to page on to
   });
 });
 
 describe('GET /api/matches/:id', () => {
+  it('tells a client which over it can predict right now', async () => {
+    await bowlMany(13, 4); // two overs done, one ball into the third
+    const { body } = await request(app).get('/api/matches/demo').expect(200);
+    const legal = body.scoreboard.legalBalls;
+    assert.equal(body.predictionWindow.innings, body.innings);
+    assert.equal(body.predictionWindow.nextOver, Math.floor(legal / 6) + 1);
+    assert.deepEqual(body.predictionWindow.buckets, ['0-5', '6-10', '11+']);
+  });
+
   it('returns the live scoreboard for the innings in progress', async () => {
     await bowlMany(30, 4);
     const { body } = await request(app).get('/api/matches/demo').expect(200);

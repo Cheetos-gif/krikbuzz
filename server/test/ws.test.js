@@ -19,7 +19,7 @@ const clients = [];
 before(async () => {
   pool = await testPool();
   server = http.createServer(createApp({ pool, config: testConfig() }));
-  hub = createHub({ pool, server });
+  hub = createHub({ pool, server, maxPerIp: 500 });
   await new Promise((resolve) => server.listen(0, resolve));
   port = server.address().port;
 });
@@ -259,5 +259,100 @@ describe('non-ball messages', () => {
     bus.emit('message', { matchId: 'demo', message: { type: 'chat', text: 'hello', name: 'Asha' } });
     for (const f of fans) await f.waitFor(8);
     assert.equal(fans[0].messages.at(-1).text, 'hello');
+  });
+});
+
+describe('hardening', () => {
+  it('treats an empty since as live-only instead of closing the socket', async () => {
+    await bowl(3);
+    const fan = connect('matchId=demo&since=');
+    await fan.opened;
+    await settle();
+    assert.equal(fan.closed, null, 'the socket must stay open');
+    assert.deepEqual(fan.seqs(), []);
+    await bowl(1);
+    await fan.waitFor(1);
+    assert.deepEqual(fan.seqs(), [4]);
+  });
+
+  it('closes a socket that tries to send us data', async () => {
+    const fan = connect('matchId=demo');
+    await fan.opened;
+    fan.ws.send('hello?');
+    assert.equal(await fan.waitClosed(), 1003);
+  });
+
+  it('refuses more than maxPerIp sockets from one address', async () => {
+    const smallServer = http.createServer();
+    const smallHub = createHub({ pool, server: smallServer, maxPerIp: 2 });
+    await new Promise((resolve) => smallServer.listen(0, resolve));
+    const url = `ws://127.0.0.1:${smallServer.address().port}/ws?matchId=demo`;
+    const sockets = [];
+    try {
+      for (let i = 0; i < 2; i++) {
+        const ws = new WebSocket(url);
+        sockets.push(ws);
+        await new Promise((resolve, reject) => (ws.once('open', resolve), ws.once('error', reject)));
+      }
+      const extra = new WebSocket(url);
+      sockets.push(extra);
+      const err = await new Promise((resolve) => extra.once('error', resolve));
+      assert.match(err.message, /429/);
+      // A slot frees up when a fan leaves.
+      sockets[0].close();
+      await new Promise((r) => setTimeout(r, 150));
+      const after = new WebSocket(url);
+      sockets.push(after);
+      await new Promise((resolve, reject) => (after.once('open', resolve), after.once('error', reject)));
+    } finally {
+      for (const ws of sockets) ws.terminate();
+      smallHub.close();
+      await new Promise((resolve) => smallServer.close(resolve));
+    }
+  });
+
+  it('resyncs a fan too far behind to replay instead of sending the whole history', async () => {
+    await bowl(30);
+    const tiny = http.createServer();
+    // A hub that will only replay 5 balls, standing in for the production cap of 2000.
+    const tinyHub = createHub({ pool, server: tiny, maxReplay: 5 });
+    await new Promise((resolve) => tiny.listen(0, resolve));
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${tiny.address().port}/ws?matchId=demo&since=0`);
+      const messages = [];
+      ws.on('message', (d) => messages.push(JSON.parse(d.toString())));
+      await new Promise((resolve) => ws.once('open', resolve));
+      await settle(400);
+      const resync = messages.find((m) => m.type === 'resync');
+      assert.ok(resync, 'expected a resync message');
+      assert.equal(resync.fromSeq, 25);
+      assert.deepEqual(messages.filter((m) => m.type === 'ball').map((m) => m.seq), [26, 27, 28, 29, 30]);
+      ws.terminate();
+    } finally {
+      tinyHub.close();
+      await new Promise((resolve) => tiny.close(resolve));
+    }
+  });
+
+  it('drops a fan that stops answering the heartbeat', async () => {
+    const quiet = http.createServer();
+    const quietHub = createHub({ pool, server: quiet, heartbeatMs: 60 });
+    await new Promise((resolve) => quiet.listen(0, resolve));
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${quiet.address().port}/ws?matchId=demo`);
+      await new Promise((resolve) => ws.once('open', resolve));
+      // Silence the automatic pong, as a phone that lost signal would.
+      ws._receiver.removeAllListeners('ping'); // stop the automatic pong, as a phone with no signal would
+      const closed = await new Promise((resolve) => {
+        ws.once('close', () => resolve(true));
+        setTimeout(() => resolve(false), 1500);
+      });
+      assert.equal(closed, true, 'a silent fan should be dropped');
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(quietHub.fanCount('demo'), 0);
+    } finally {
+      quietHub.close();
+      await new Promise((resolve) => quiet.close(resolve));
+    }
   });
 });

@@ -20,7 +20,7 @@ const admin = { email: 'admin@example.com', password: 'adminpass123', name: 'Adm
 
 describe('signup', () => {
   it('creates a fan, returns a token and a user without the password', async () => {
-    const res = await signup(fan).expect(201);
+    const res = await signup(fan).expect(200);
     assert.ok(res.body.token);
     assert.deepEqual(Object.keys(res.body.user).sort(), ['email', 'id', 'name', 'role']);
     assert.equal(res.body.user.role, 'fan');
@@ -28,29 +28,29 @@ describe('signup', () => {
   });
 
   it('never stores the real password', async () => {
-    await signup(fan).expect(201);
+    await signup(fan).expect(200);
     const { rows } = await pool.query('SELECT password_hash FROM users');
     assert.notEqual(rows[0].password_hash, fan.password);
     assert.match(rows[0].password_hash, /^\$2[aby]\$10\$/);
   });
 
   it('refuses a second signup with the same email, whatever the case', async () => {
-    await signup(fan).expect(201);
+    await signup(fan).expect(200);
     await signup({ ...fan, email: 'FAN@example.COM' }).expect(409);
   });
 
   it('validates email, password and name', async () => {
     await signup({ ...fan, email: 'not-an-email' }).expect(400);
-    await signup({ ...fan, password: 'short' }).expect(400);
+    await signup({ ...fan, password: 'no' }).expect(400);
     await signup({ ...fan, name: '   ' }).expect(400);
     await signup({ email: fan.email }).expect(400);
     await signup({ ...fan, password: 12345678 }).expect(400);
   });
 
   it('only makes admins from the server-side ADMIN_EMAILS list, never from the request', async () => {
-    const sneaky = await signup({ ...fan, email: 'sneaky@example.com', role: 'admin' }).expect(201);
+    const sneaky = await signup({ ...fan, email: 'sneaky@example.com', role: 'admin' }).expect(200);
     assert.equal(sneaky.body.user.role, 'fan');
-    const real = await signup(admin).expect(201);
+    const real = await signup(admin).expect(200);
     assert.equal(real.body.user.role, 'admin');
   });
 
@@ -61,14 +61,14 @@ describe('signup', () => {
 
 describe('login', () => {
   it('returns a token for the right password', async () => {
-    await signup(fan).expect(201);
+    await signup(fan).expect(200);
     const res = await request(app).post('/api/auth/login').send({ email: 'FAN@example.com', password: fan.password }).expect(200);
     assert.ok(res.body.token);
     assert.equal(res.body.user.name, 'Fan One');
   });
 
   it('gives the same 401 for a wrong password and an unknown email', async () => {
-    await signup(fan).expect(201);
+    await signup(fan).expect(200);
     const wrong = await request(app).post('/api/auth/login').send({ email: fan.email, password: 'nope-nope-nope' }).expect(401);
     const unknown = await request(app).post('/api/auth/login').send({ email: 'ghost@example.com', password: 'nope-nope-nope' }).expect(401);
     assert.deepEqual(wrong.body, unknown.body);

@@ -266,7 +266,8 @@ describe('POST /api/matches/:id/ask', () => {
 
   it('needs a login, a valid question and a real match', async () => {
     const app = appFor();
-    await request(app).post('/api/matches/demo/ask').send({ question: 'score?' }).expect(401);
+    // Ask is open to anyone: the answer is the same for every fan, like the scoreboard.
+    await request(app).post('/api/matches/demo/ask').send({ question: "What's the score?" }).expect(200);
     const t = await tokenFor(app);
     await ask(app, t, '').expect(400);
     await ask(app, t, 'x'.repeat(301)).expect(400);
