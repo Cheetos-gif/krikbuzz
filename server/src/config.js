@@ -10,5 +10,14 @@ export function loadConfig(env = process.env) {
     // Set TRUST_PROXY=1 behind a load balancer so rate limits see the real client address.
     trustProxy: Number(env.TRUST_PROXY ?? 0),
     authRateMax: Number(env.AUTH_RATE_MAX ?? 20), // signup/login attempts per minute per address
+    // Any OpenAI-compatible provider. Without an API key the app runs on its non-AI fallbacks.
+    llm: env.LLM_API_KEY
+      ? {
+          baseUrl: env.LLM_BASE_URL ?? 'https://api.groq.com/openai/v1',
+          apiKey: env.LLM_API_KEY,
+          fastModel: env.LLM_MODEL_FAST ?? 'llama-3.1-8b-instant',
+          smartModel: env.LLM_MODEL_SMART ?? 'llama-3.3-70b-versatile',
+        }
+      : null,
   };
 }

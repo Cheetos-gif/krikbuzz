@@ -233,3 +233,31 @@ describe('exactly-once during catch-up', () => {
     }
   });
 });
+
+describe('non-ball messages', () => {
+  it('pushes the new leaderboard to every fan when an over is scored, and chat messages as they arrive', async () => {
+    const { rows } = await pool.query(
+      "INSERT INTO users (email, password_hash, name) VALUES ('a@x.io', 'x', 'Asha') RETURNING id",
+    );
+    await pool.query(
+      "INSERT INTO predictions (match_id, user_id, cycle, innings, over_no, bucket) VALUES ('demo', $1, 1, 1, 0, '0-5')",
+      [rows[0].id],
+    );
+    const fans = [connect('matchId=demo'), connect('matchId=demo')];
+    await Promise.all(fans.map((f) => f.opened));
+    await settle();
+
+    await bowl(6); // finishes over 0 (outcomes are random, so only check that scoring was announced)
+    for (const f of fans) await f.waitFor(7); // 6 balls + 1 leaderboard
+    for (const f of fans) {
+      const board = f.messages.find((m) => m.type === 'leaderboard');
+      assert.equal(board.leaderboard[0].name, 'Asha');
+      assert.ok([0, 3, 10].includes(board.leaderboard[0].points));
+      assert.deepEqual(f.messages.filter((m) => m.type === 'ball').map((m) => m.seq), [1, 2, 3, 4, 5, 6]);
+    }
+
+    bus.emit('message', { matchId: 'demo', message: { type: 'chat', text: 'hello', name: 'Asha' } });
+    for (const f of fans) await f.waitFor(8);
+    assert.equal(fans[0].messages.at(-1).text, 'hello');
+  });
+});
