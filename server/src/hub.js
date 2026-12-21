@@ -110,6 +110,20 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, log = cons
   }
   bus.on('ball', onBall);
 
+  // Chat, leaderboard and other extras are not part of the ball sequence: no seq, no replay.
+  // They go to every connected fan of the match straight away.
+  function onMessage({ matchId, message }) {
+    const fans = fansByMatch.get(matchId);
+    if (!fans) return;
+    const text = JSON.stringify(message);
+    for (const fan of fans) {
+      if (fan.ws.readyState !== fan.ws.OPEN) continue;
+      fan.ws.send(text);
+      if (fan.ws.bufferedAmount > MAX_BUFFERED_BYTES) fan.ws.terminate();
+    }
+  }
+  bus.on('message', onMessage);
+
   // Heartbeat: a phone that went into a tunnel never says goodbye. Ping everyone; drop whoever did not answer.
   const heartbeat = setInterval(() => {
     for (const fans of fansByMatch.values()) {
@@ -130,6 +144,7 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, log = cons
     close() {
       clearInterval(heartbeat);
       bus.off('ball', onBall);
+      bus.off('message', onMessage);
       for (const client of wss.clients) client.terminate();
       wss.close();
     },

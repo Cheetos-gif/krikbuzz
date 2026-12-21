@@ -1,4 +1,5 @@
 import { bus } from '../bus.js';
+import { overFinished, publishLeaderboard, scoreOver } from '../predictions.js';
 import { rowToBall } from '../store.js';
 import { initialState, step } from './engine.js';
 
@@ -13,9 +14,10 @@ const INSERT = `
 // Bowls one ball. The ball and the simulator state are saved in ONE transaction, so a crash can
 // never leave a ball without its seq, or a seq without its ball. The match row is locked for the
 // duration, which also stops a prediction slipping in while a ball is being saved.
-export async function bowlBall(pool, matchId, rng = Math.random) {
+export async function bowlBall(pool, matchId, rng = Math.random, log = console) {
   const client = await pool.connect();
   let saved;
+  let scored = 0;
   try {
     await client.query('BEGIN');
     const { rows } = await client.query('SELECT * FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
@@ -35,6 +37,10 @@ export async function bowlBall(pool, matchId, rng = Math.random) {
     await client.query('UPDATE matches SET sim_state = $2, last_seq = $3, cycle = $4 WHERE id = $1', [
       matchId, next, seq, next.cycle,
     ]);
+    // When this ball finishes an over, score that over's predictions in the SAME transaction.
+    if (overFinished(ball)) {
+      scored = await scoreOver(client, { matchId, cycle: ball.cycle, innings: ball.innings, over: ball.over });
+    }
     await client.query('COMMIT');
     saved = rowToBall(res.rows[0]);
   } catch (err) {
@@ -45,6 +51,8 @@ export async function bowlBall(pool, matchId, rng = Math.random) {
   }
   // Announce only after the commit, so nobody ever hears about a ball that is not in the database.
   bus.emit('ball', saved);
+  // New standings go out after the ball, and never hold it up.
+  if (scored > 0) publishLeaderboard(pool, matchId).catch((err) => log.error('leaderboard publish failed', err));
   return saved;
 }
 
