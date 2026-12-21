@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { checkPassword, hashPassword, publicUser, signToken } from '../auth.js';
+import { asyncRoute } from './util.js';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function authRouter({ pool, config }) {
   const router = Router();
-  const asyncRoute = (fn) => (req, res, next) => fn(req, res).catch(next);
 
   router.use(rateLimit({ windowMs: 60_000, limit: config.authRateMax, standardHeaders: true, legacyHeaders: false }));
 

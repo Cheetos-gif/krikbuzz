@@ -2,12 +2,11 @@ import { Router } from 'express';
 import { computeScorecard, formatOvers, runRate } from '../scorecard.js';
 import { ballsSince, inningsBalls } from '../store.js';
 import { bowlBall } from '../sim/runner.js';
+import { asyncRoute } from './util.js';
 import { TEAMS } from '../sim/teams.js';
 
 export function matchesRouter({ pool, auth }) {
   const router = Router();
-
-  const asyncRoute = (fn) => (req, res, next) => fn(req, res).catch(next);
 
   // Latest score snapshot of every match, from the newest ball's stored totals.
   router.get(
