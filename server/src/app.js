@@ -1,5 +1,7 @@
+import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
 import { createAuth } from './auth.js';
 import { createSlidingWindowLimiter } from './ratelimit.js';
 import { aiRouter } from './routes/ai.js';
@@ -16,8 +18,8 @@ export const CHAT_WINDOW_MS = 10_000; // ... per 10 seconds per fan
 export const ASK_LIMIT = 10; // questions ...
 export const ASK_WINDOW_MS = 60_000; // ... per minute per fan (each one may cost an AI call)
 
-// `moderator`, `limiter`, `asker` and `askLimiter` can be injected (tests do). By default chat uses the
-// word list only and Ask answers from the data without an AI, each with a fresh limiter per app.
+// `moderator`, `limiter`, `asker` and `askLimiter` can be injected (tests do). By default chat uses
+// the word list only and Ask answers from the data without an AI, each with a fresh limiter per app.
 export function createApp({
   pool,
   config,
@@ -27,15 +29,29 @@ export function createApp({
   askLimiter = createSlidingWindowLimiter({ limit: ASK_LIMIT, windowMs: ASK_WINDOW_MS }),
 }) {
   const app = express();
+  // How many proxies sit in front of us; 1 behind a PaaS router, so rate limits see the real client.
   app.set('trust proxy', config.trustProxy);
   app.use(helmet());
+  // The production build is served from this same process, so CORS only matters for Vite in dev.
+  app.use(cors({ origin: config.corsOrigins, credentials: false }));
   app.use(express.json({ limit: '10kb' }));
 
   const auth = createAuth({ pool, jwtSecret: config.jwtSecret });
 
-  app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+  // A cheap ceiling on the public reads, so one client cannot monopolise the database pool.
+  const publicLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: config.publicRateMax,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.method !== 'GET',
+  });
+
+  // `ai` tells a deploy at a glance whether the AI key actually arrived, instead of it being
+  // discovered mid-demo that every answer is a fallback.
+  app.get('/api/health', (req, res) => res.json({ status: 'ok', ai: config.llm ? 'enabled' : 'fallback' }));
   app.use('/api/auth', authRouter({ pool, config }));
-  app.use('/api/matches', matchesRouter({ pool, auth }));
+  app.use('/api/matches', publicLimiter, matchesRouter({ pool, auth }));
   app.use('/api/matches', predictionsRouter({ pool, auth }));
   app.use('/api/matches', chatRouter({ pool, auth, moderator, limiter }));
   app.use('/api/matches', aiRouter({ pool, auth, asker, askLimiter }));

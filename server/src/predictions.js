@@ -40,6 +40,18 @@ export async function scoreOver(client, { matchId, cycle, innings, over }) {
   return res.rowCount;
 }
 
+// An innings can end before its later overs are bowled (all out, or the chase won). Predictions for
+// those overs can never be scored, so they are settled at 0 instead of sitting unscored forever,
+// which would make the leaderboard's prediction counts wrong.
+export async function voidUnbowledOvers(client, { matchId, cycle, innings }) {
+  const res = await client.query(
+    `UPDATE predictions SET points = 0
+      WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND points IS NULL`,
+    [matchId, cycle, innings],
+  );
+  return res.rowCount;
+}
+
 // All-time standings for a match. Ties share a rank.
 export async function getLeaderboard(pool, matchId, limit = 50) {
   const { rows } = await pool.query(

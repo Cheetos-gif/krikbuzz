@@ -1,5 +1,5 @@
 import { bus } from '../bus.js';
-import { overFinished, publishLeaderboard, scoreOver } from '../predictions.js';
+import { overFinished, publishLeaderboard, scoreOver, voidUnbowledOvers } from '../predictions.js';
 import { rowToBall } from '../store.js';
 import { initialState, step } from './engine.js';
 
@@ -40,6 +40,10 @@ export async function bowlBall(pool, matchId, rng = Math.random, log = console) 
     // When this ball finishes an over, score that over's predictions in the SAME transaction.
     if (overFinished(ball)) {
       scored = await scoreOver(client, { matchId, cycle: ball.cycle, innings: ball.innings, over: ball.over });
+      // The innings ended: overs after this one will never be bowled, so settle them at 0.
+      if (ball.inningsEnd) {
+        scored += await voidUnbowledOvers(client, { matchId, cycle: ball.cycle, innings: ball.innings });
+      }
     }
     await client.query('COMMIT');
     saved = rowToBall(res.rows[0]);

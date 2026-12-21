@@ -26,14 +26,21 @@ export function predictionsRouter({ pool, auth }) {
         if (over >= match.overs) throw new HttpError(400, `over must be below ${match.overs}`);
 
         const state = match.sim_state ?? { cycle: match.cycle, innings: 1 };
-        if (innings !== state.innings)
-          throw new HttpError(409, `predictions are open for innings ${state.innings} only`);
+        // The innings being played is open, and so is the one after it (its overs have no balls yet).
+        // A past innings is closed: those overs are already bowled and scored.
+        if (innings < state.innings)
+          throw new HttpError(409, `innings ${innings} has finished; predictions are open for innings ${state.innings}`, {
+            openInnings: state.innings,
+          });
 
         const started = await client.query(
           `SELECT 1 FROM balls WHERE match_id = $1 AND cycle = $2 AND innings = $3 AND over_no = $4 LIMIT 1`,
           [match.id, state.cycle, innings, over],
         );
-        if (started.rowCount) throw new HttpError(409, 'this over has already started; predictions are locked');
+        if (started.rowCount)
+          throw new HttpError(409, 'this over has already started; predictions are locked', {
+            openInnings: state.innings,
+          });
 
         try {
           await client.query(
@@ -47,7 +54,7 @@ export function predictionsRouter({ pool, auth }) {
           throw err;
         }
         await client.query('COMMIT');
-        res.status(201).json({ prediction: { cycle: state.cycle, innings, over, bucket, points: null } });
+        res.json({ prediction: { cycle: state.cycle, innings, over, bucket, points: null } });
       } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         throw err;

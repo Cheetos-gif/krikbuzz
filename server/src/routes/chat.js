@@ -19,10 +19,7 @@ export function chatRouter({ pool, auth, moderator, limiter }) {
       const text = req.body?.text;
       if (typeof text !== 'string' || !text.trim() || text.trim().length > MAX_LENGTH)
         throw new HttpError(400, `text must be 1 to ${MAX_LENGTH} characters`);
-
-      const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
-      if (!rowCount) throw new HttpError(404, 'match not found');
-
+      // Counted before the match lookup, so a loop against unknown match ids cannot buy free queries.
       // Every attempt counts, including ones moderation will block, so abuse cannot be spammed for free.
       const limit = limiter.hit(req.user.id);
       if (!limit.allowed) {
@@ -30,6 +27,9 @@ export function chatRouter({ pool, auth, moderator, limiter }) {
         res.set('Retry-After', String(seconds));
         throw new HttpError(429, `slow down: try again in ${seconds}s`, { retryAfterMs: limit.retryAfterMs });
       }
+
+      const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
+      if (!rowCount) throw new HttpError(404, 'match not found');
 
       const verdict = await moderator.moderate(text.trim());
       if (!verdict.allowed) throw new HttpError(422, 'message blocked by moderation', { reason: verdict.reason });
@@ -41,7 +41,7 @@ export function chatRouter({ pool, auth, moderator, limiter }) {
       );
       const message = toMessage({ ...rows[0], name: req.user.name });
       bus.emit('message', { matchId: req.params.id, message });
-      res.status(201).json({ message });
+      res.json({ message });
     }),
   );
 

@@ -7,16 +7,19 @@ const MAX_QUESTION = 300;
 export function aiRouter({ pool, auth, asker, askLimiter }) {
   const router = Router();
 
-  // "Ask the match": answers come only from the stored match data.
+  // "Ask the match": answers come only from the stored match data. Open to anyone, like the
+  // scoreboard, because the answer is the same for every fan. Signed-in fans are limited per
+  // account; signed-out ones per address.
   router.post(
     '/:id/ask',
-    auth.requireAuth,
+    auth.optionalAuth,
     asyncRoute(async (req, res) => {
       const question = req.body?.question;
       if (typeof question !== 'string' || !question.trim() || question.trim().length > MAX_QUESTION)
         throw new HttpError(400, `question must be 1 to ${MAX_QUESTION} characters`);
 
-      const limit = askLimiter.hit(req.user.id);
+      // Counted before any database work, so a flood cannot buy free queries.
+      const limit = askLimiter.hit(req.user ? `u${req.user.id}` : `ip${req.ip}`);
       if (!limit.allowed) {
         const seconds = Math.ceil(limit.retryAfterMs / 1000);
         res.set('Retry-After', String(seconds));
