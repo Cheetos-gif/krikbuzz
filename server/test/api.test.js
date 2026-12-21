@@ -4,13 +4,13 @@ import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { mulberry32 } from '../src/sim/engine.js';
 import { bowlBall } from '../src/sim/runner.js';
-import { resetDb, testPool } from './helpers.js';
+import { resetDb, testConfig, testPool } from './helpers.js';
 
 let pool;
 let app;
 before(async () => {
   pool = await testPool();
-  app = createApp({ pool });
+  app = createApp({ pool, config: testConfig() });
 });
 after(() => pool.end());
 beforeEach(() => resetDb(pool));

@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { computeScorecard, formatOvers, runRate } from '../scorecard.js';
 import { ballsSince, inningsBalls } from '../store.js';
+import { bowlBall } from '../sim/runner.js';
 import { TEAMS } from '../sim/teams.js';
 
-export function matchesRouter({ pool }) {
+export function matchesRouter({ pool, auth }) {
   const router = Router();
 
   const asyncRoute = (fn) => (req, res, next) => fn(req, res).catch(next);
@@ -97,6 +98,23 @@ export function matchesRouter({ pool }) {
       const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
       if (!rowCount) return res.status(404).json({ error: 'match not found' });
       res.json({ balls: await ballsSince(pool, req.params.id, Number(raw)) });
+    }),
+  );
+
+  // Admin only: bowl extra balls right now (on top of the simulator's own schedule).
+  router.post(
+    '/:id/simulate',
+    auth.requireAuth,
+    auth.requireRole('admin'),
+    asyncRoute(async (req, res) => {
+      const count = req.body?.balls ?? 1;
+      if (!Number.isInteger(count) || count < 1 || count > 50)
+        return res.status(400).json({ error: 'balls must be an integer from 1 to 50' });
+      const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
+      if (!rowCount) return res.status(404).json({ error: 'match not found' });
+      const balls = [];
+      for (let i = 0; i < count; i++) balls.push(await bowlBall(pool, req.params.id));
+      res.json({ balls });
     }),
   );
 
