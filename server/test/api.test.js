@@ -21,8 +21,13 @@ async function bowlMany(n, seed = 1) {
 }
 
 describe('GET /api/health', () => {
-  it('answers ok', async () => {
+  it('answers with exactly the body the brief specifies, and nothing else', async () => {
     const res = await request(app).get('/api/health').expect(200);
+    assert.deepEqual(res.body, { status: 'ok' });
+  });
+
+  it('reports whether the AI key arrived on a separate details route', async () => {
+    const res = await request(app).get('/api/health/details').expect(200);
     assert.equal(res.body.status, 'ok');
     assert.equal(res.body.ai, 'fallback'); // no LLM key in tests; a deploy should report 'enabled'
   });
