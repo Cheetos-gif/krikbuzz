@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, matchPath } from '../lib/api.js';
+import { createVoiceInput, speak as speakAloud, speechErrorText, speechSupport } from '../lib/speech.js';
 
 const SUGGESTIONS = ["What's the score?", 'Who is the top scorer?', 'Who is the best bowler?', 'What happened on the last ball?', 'What is the run rate?'];
 
@@ -10,12 +11,33 @@ const SOURCE_LABEL = {
   fallback: 'AI unavailable',
 };
 
-export function AskView({ auth }) {
+// `speech` can be replaced in tests; in the browser it is the real thing.
+export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud } }) {
   const { token } = auth;
+  const { Recognition, canSpeak } = speech;
   const [question, setQuestion] = useState('');
   const [history, setHistory] = useState([]); // newest first
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [readAloud, setReadAloud] = useState(false);
+  const voiceRef = useRef(null);
+  const stopSpeaking = useRef(() => {});
+  const readAloudRef = useRef(false);
+  // The answer arrives later, from a handler created before the box was ticked, so it reads the latest
+  // choice from a ref. The ref is kept in step by an effect, not written during render.
+  useEffect(() => {
+    readAloudRef.current = readAloud;
+  }, [readAloud]);
+
+  // Leaving the page stops the microphone and any voice that is still talking.
+  useEffect(
+    () => () => {
+      voiceRef.current?.abort();
+      stopSpeaking.current();
+    },
+    [],
+  );
 
   async function ask(q) {
     const text = q.trim();
@@ -29,11 +51,49 @@ export function AskView({ auth }) {
       const { answer, source } = await api(matchPath('/ask'), { method: 'POST', token, body: { question: text } });
       setHistory((h) => [{ id: crypto.randomUUID(), question: text, answer, source }, ...h].slice(0, 6));
       setQuestion('');
+      if (readAloudRef.current && canSpeak) {
+        try {
+          stopSpeaking.current = speech.speak(answer);
+        } catch {
+          /* the answer is on screen; not being able to read it aloud is not an error worth showing */
+        }
+      }
     } catch (err) {
       setError(err.status === 429 ? 'You are asking too fast. Wait a few seconds and try again.' : err.message);
     } finally {
       setBusy(false);
     }
+  }
+
+  function changeReadAloud(on) {
+    setReadAloud(on);
+    if (!on) stopSpeaking.current(); // unticking silences a reading that is already under way
+  }
+
+  function toggleListening() {
+    if (listening) {
+      voiceRef.current?.stop();
+      return;
+    }
+    stopSpeaking.current(); // do not listen to ourselves talking
+    setError(null);
+    // Someone who asks out loud probably wants the answer out loud. They can untick the box.
+    if (canSpeak) setReadAloud(true);
+    const voice = createVoiceInput({
+      Recognition,
+      onText: (text, isFinal) => {
+        setQuestion(text); // the words appear as they are said
+        if (isFinal && text) {
+          voice.stop(); // one question, then stop listening, even if the browser is slow to say it has ended
+          ask(text);
+        }
+      },
+      onError: (code) => setError(speechErrorText(code)),
+      onEnd: () => setListening(false),
+    });
+    voiceRef.current = voice;
+    setListening(true);
+    voice.start();
   }
 
   return (
@@ -68,9 +128,26 @@ export function AskView({ auth }) {
             </span>
           )}
         </div>
-        <button type="submit" className="btn" disabled={busy}>
-          {busy ? 'Asking…' : 'Ask'}
-        </button>
+        <div className="row">
+          <button type="submit" className="btn" disabled={busy}>
+            {busy ? 'Asking…' : 'Ask'}
+          </button>
+          {Recognition && (
+            <button type="button" className="btn secondary" aria-pressed={listening} onClick={toggleListening} disabled={busy}>
+              {listening ? 'Stop listening' : 'Speak your question'}
+            </button>
+          )}
+        </div>
+        {/* Announces that the microphone is on, politely, without moving focus. */}
+        <p className="small muted" role="status">
+          {listening ? 'Listening… ask your question now.' : ''}
+        </p>
+        {canSpeak && (
+          <label className="row small">
+            <input type="checkbox" checked={readAloud} onChange={(e) => changeReadAloud(e.target.checked)} />
+            Read answers aloud
+          </label>
+        )}
         <div className="chips" role="group" aria-label="Suggested questions">
           {SUGGESTIONS.map((s) => (
             <button key={s} type="button" className="chip" disabled={busy} onClick={() => ask(s)}>
