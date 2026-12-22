@@ -77,6 +77,15 @@ export default function App() {
             {snap.notice}
           </p>
         )}
+        {snap.status === 'offline' && (
+          <p className="notice" role="status">
+            You are offline. This is the scorecard as of{' '}
+            <time dateTime={new Date(snap.offlineSince).toISOString()}>
+              {new Date(snap.offlineSince).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+            </time>
+            . It will update by itself when you are back online.
+          </p>
+        )}
         {snap.status === 'error' && <ErrorState message={snap.error} onRetry={live.retry} />}
         {snap.status === 'loading' && !snap.match && <Skeleton lines={4} label="Loading the match" />}
         {ready && view === 'match' && <MatchView snap={snap} />}

@@ -4,7 +4,8 @@ const STATUS = {
   live: { tone: 'live', label: 'Live' },
   loading: { tone: 'wait', label: 'Connecting…' },
   reconnecting: { tone: 'wait', label: 'Reconnecting…' },
-  error: { tone: 'bad', label: 'Offline' },
+  offline: { tone: 'bad', label: 'Offline' },
+  error: { tone: 'bad', label: 'Cannot connect' },
 };
 
 // role="status" announces a change in connection state politely, without stealing focus.

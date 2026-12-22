@@ -68,6 +68,7 @@ async function startStore(opts = {}) {
 }
 
 beforeEach(() => {
+  localStorage.clear(); // jsdom shares one localStorage across tests; each starts with nothing saved
   vi.useFakeTimers();
   FakeSocket.all = [];
 });
@@ -108,6 +109,155 @@ describe('starting', () => {
     const second = store.start(); // ...and mounts again
     await Promise.all([first, second]);
     expect(FakeSocket.all).toHaveLength(1);
+  });
+});
+
+describe('offline scorecard', () => {
+  const memory = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  };
+  // A backend that works until told to go down, and can come back.
+  function flakyBackend(lastSeq = 10) {
+    const ok = makeFetch({ lastSeq }).fetchImpl;
+    const backend = { down: false, fetchImpl: async (...a) => (backend.down ? Promise.reject(new TypeError('network down')) : ok(...a)) };
+    return backend;
+  }
+  const make = (backend, storage) =>
+    createLiveStore({ apiUrl: 'http://a', wsUrl: 'ws://a/ws', WebSocketImpl: FakeSocket, fetchImpl: backend.fetchImpl, storage, random: () => 0, listenToWindow: false });
+
+  it('saves the scorecard as it loads, so the next visit has something to show without a network', async () => {
+    const storage = memory();
+    store = make(flakyBackend(), storage);
+    await store.start();
+    const saved = JSON.parse(storage.getItem('krikbuzz.snapshot.v1'));
+    expect(saved.balls.at(-1).seq).toBe(10);
+    expect(saved.match.teamA).toBe('Mumbai Mavericks');
+    expect(saved.savedAt).toBeGreaterThan(0);
+  });
+
+  it('keeps the saved copy fresh as balls arrive, without writing on every single ball', async () => {
+    const storage = memory();
+    store = make(flakyBackend(), storage);
+    await store.start();
+    last().open();
+    const writes = vi.spyOn(storage, 'setItem');
+    for (let seq = 11; seq <= 14; seq++) last().send(ball(seq)); // 4 balls inside one 5 s window
+    expect(writes).toHaveBeenCalledTimes(0);
+    await vi.advanceTimersByTimeAsync(5_100);
+    last().send(ball(15));
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(storage.getItem('krikbuzz.snapshot.v1')).balls.at(-1).seq).toBe(15);
+  });
+
+  it('opened with no network, shows the saved scorecard and says how old it is, instead of an error', async () => {
+    const storage = memory();
+    const backend = flakyBackend();
+    const first = make(backend, storage);
+    await first.start();
+    first.stop();
+
+    backend.down = true;
+    store = make(backend, storage);
+    await store.start();
+    const s = store.getSnapshot();
+    expect(s.status).toBe('offline');
+    expect(s.balls.at(-1).seq).toBe(10);
+    expect(s.match.teamA).toBe('Mumbai Mavericks');
+    expect(s.offlineSince).toBeGreaterThan(0);
+    expect(FakeSocket.all.filter((x) => x !== undefined)).toHaveLength(1); // only the first session ever connected
+  });
+
+  it('comes back by itself when the network returns, goes live, and asks for what it missed', async () => {
+    const storage = memory();
+    const backend = flakyBackend(10);
+    const first = make(backend, storage);
+    await first.start();
+    first.stop();
+    const sockets = FakeSocket.all.length;
+
+    backend.down = true;
+    store = make(backend, storage);
+    await store.start();
+    expect(store.getSnapshot().status).toBe('offline');
+
+    await vi.advanceTimersByTimeAsync(10_500); // still down: it tries again, and stays offline
+    expect(store.getSnapshot().status).toBe('offline');
+
+    backend.down = false;
+    await vi.advanceTimersByTimeAsync(10_500); // the next retry succeeds
+    expect(FakeSocket.all.length).toBe(sockets + 1);
+    last().open();
+    expect(store.getSnapshot().status).toBe('live');
+    expect(store.getSnapshot().offlineSince).toBeNull();
+    expect(sinceOf(last())).toBe(10);
+  });
+
+  it('comes back the moment the browser says it is online, without waiting for the next retry', async () => {
+    const storage = memory();
+    const backend = flakyBackend(10);
+    const first = make(backend, storage);
+    await first.start();
+    first.stop();
+    const sockets = FakeSocket.all.length;
+
+    backend.down = true;
+    store = createLiveStore({ apiUrl: 'http://a', wsUrl: 'ws://a/ws', WebSocketImpl: FakeSocket, fetchImpl: backend.fetchImpl, storage, random: () => 0 });
+    await store.start();
+    expect(store.getSnapshot().status).toBe('offline');
+
+    backend.down = false;
+    window.dispatchEvent(new Event('online')); // far sooner than the 10 s retry
+    await vi.advanceTimersByTimeAsync(50);
+    expect(FakeSocket.all.length).toBe(sockets + 1);
+    last().open();
+    expect(store.getSnapshot().status).toBe('live');
+  });
+
+  it('saves the newest scorecard when the page is closed or reloaded, not only every few seconds', async () => {
+    const storage = memory();
+    store = createLiveStore({ apiUrl: 'http://a', wsUrl: 'ws://a/ws', WebSocketImpl: FakeSocket, fetchImpl: makeFetch({ lastSeq: 10 }).fetchImpl, storage, random: () => 0 });
+    await store.start();
+    last().open();
+    last().send(ball(11)); // inside the save interval: not written yet
+    expect(JSON.parse(storage.getItem('krikbuzz.snapshot.v1')).balls.at(-1).seq).toBe(10);
+    window.dispatchEvent(new Event('pagehide'));
+    expect(JSON.parse(storage.getItem('krikbuzz.snapshot.v1')).balls.at(-1).seq).toBe(11);
+  });
+
+  it('stops listening to the window once stopped', async () => {
+    const backend = flakyBackend(10);
+    backend.down = true;
+    const spy = vi.spyOn(window, 'removeEventListener');
+    store = createLiveStore({ apiUrl: 'http://a', wsUrl: 'ws://a/ws', WebSocketImpl: FakeSocket, fetchImpl: backend.fetchImpl, storage: memory(), random: () => 0 });
+    await store.start();
+    store.stop();
+    expect(spy).toHaveBeenCalledWith('online', expect.any(Function));
+    expect(spy).toHaveBeenCalledWith('pagehide', expect.any(Function));
+    spy.mockRestore();
+  });
+
+  it('still shows an error when there is nothing saved to fall back on', async () => {
+    const backend = flakyBackend();
+    backend.down = true;
+    store = make(backend, memory());
+    await store.start();
+    expect(store.getSnapshot().status).toBe('error');
+  });
+
+  it('ignores a saved scorecard from a different match or a damaged one', async () => {
+    const storage = memory();
+    storage.setItem('krikbuzz.snapshot.v1', JSON.stringify({ savedAt: 1, matchId: 'other', match: {}, balls: [ball(1)] }));
+    const backend = flakyBackend();
+    backend.down = true;
+    store = make(backend, storage);
+    await store.start();
+    expect(store.getSnapshot().status).toBe('error');
+    storage.setItem('krikbuzz.snapshot.v1', '{nope');
+    const again = make(backend, storage);
+    await again.start();
+    expect(again.getSnapshot().status).toBe('error');
+    again.stop();
   });
 });
 

@@ -16,6 +16,10 @@ const KEEP_BALLS = 80; // balls kept in memory; older ones are not shown
 const STALE_MS = 15_000; // a ball arrives every 2.5 s, so 15 s of silence means a dead connection
 const BACKOFF_BASE_MS = 500;
 const BACKOFF_MAX_MS = 8_000;
+const OFFLINE_RETRY_MS = 10_000;
+const SAVE_KEY = 'krikbuzz.snapshot.v1';
+const SAVE_EVERY_MS = 5_000;
+const SAVED_BALLS = 30;
 
 export function createLiveStore({
   apiUrl = API_URL,
@@ -26,9 +30,10 @@ export function createLiveStore({
   now = Date.now,
   random = Math.random,
   listenToWindow = true,
+  storage = globalThis.localStorage,
 } = {}) {
   let state = {
-    status: 'loading', // loading | live | reconnecting | error
+    status: 'loading', // loading | live | reconnecting | offline | error
     error: null,
     match: null, // GET /api/matches/:id (teams, overs, scoreboard detail, prediction window)
     balls: [], // oldest first
@@ -38,6 +43,7 @@ export function createLiveStore({
     summaries: [],
     notice: null, // a short message such as "Caught up on 5 missed balls"
     updatedAt: null,
+    offlineSince: null, // when the scorecard on screen was last up to date, while status is 'offline'
   };
   const listeners = new Set();
   let ws = null;
@@ -51,6 +57,8 @@ export function createLiveStore({
   let lastMessageAt = 0;
   let seqWhenReconnected = null;
   let detailTimer = null;
+  let offlineTimer = null;
+  let lastSavedAt = 0;
   const pendingCommentary = new Map(); // ballSeq -> text, for a line that arrives before its ball
 
   const set = (patch) => {
@@ -58,6 +66,28 @@ export function createLiveStore({
     listeners.forEach((l) => l());
   };
   const get = (path) => api(path, { fetchImpl, base: apiUrl });
+
+  // ---- the last good scorecard, kept on the device -----------------------------------------------
+  // Saved at most every few seconds. If the app is opened with no network, this is what is shown.
+  function saveSnapshot(force = false) {
+    if (!state.match || state.balls.length === 0) return;
+    if (!force && now() - lastSavedAt < SAVE_EVERY_MS) return;
+    lastSavedAt = now();
+    try {
+      const { match, balls, leaderboard, summaries } = state;
+      storage?.setItem(SAVE_KEY, JSON.stringify({ savedAt: lastSavedAt, matchId, match, balls: balls.slice(-SAVED_BALLS), leaderboard, summaries }));
+    } catch {
+      /* storage full or blocked: offline viewing is a bonus, never a reason to fail */
+    }
+  }
+  function readSaved() {
+    try {
+      const saved = JSON.parse(storage?.getItem(SAVE_KEY) ?? 'null');
+      return saved?.matchId === matchId && saved.match && Array.isArray(saved.balls) && saved.balls.length ? saved : null;
+    } catch {
+      return null;
+    }
+  }
 
   // ---- snapshot over HTTP ------------------------------------------------------------------------
   async function loadSnapshot() {
@@ -79,6 +109,7 @@ export function createLiveStore({
       summaries: summaries.summaries,
       updatedAt: now(),
     });
+    saveSnapshot(true);
   }
 
   // Detail (batters, bowlers, prediction window) changes slowly, so it is refreshed at the end of an
@@ -150,7 +181,9 @@ export function createLiveStore({
   }
 
   function reconnectNow() {
-    if (stopped || state.status === 'loading' || state.status === 'error') return;
+    if (stopped) return;
+    if (state.status === 'offline') return void start(true); // the network is back: load for real
+    if (state.status === 'loading' || state.status === 'error') return;
     if (ws && ws.readyState <= 1) return; // connecting or open already
     attempt = 0;
     connect();
@@ -188,6 +221,7 @@ export function createLiveStore({
     const commentary = ball.commentary ?? pendingCommentary.get(ball.seq) ?? null;
     pendingCommentary.delete(ball.seq);
     set({ balls: [...state.balls, { ...ball, commentary }].slice(-KEEP_BALLS), lastSeq: ball.seq, updatedAt: now() });
+    saveSnapshot();
     if (ball.wicket || ball.inningsEnd || (ball.legal && ball.ballInOver === 6)) refreshDetail();
   }
 
@@ -209,19 +243,58 @@ export function createLiveStore({
   // ---- lifecycle ---------------------------------------------------------------------------------
   const onOnline = () => reconnectNow();
   const onVisible = () => globalThis.document?.visibilityState === 'visible' && reconnectNow();
+  // The page is going away (closed, reloaded, or sent to the background): save the newest scorecard now, so
+  // the next offline visit is as fresh as it can be instead of up to one save interval behind.
+  const onLeaving = () => saveSnapshot(true);
+  function listenToTheWindow() {
+    if (!listenToWindow || !globalThis.addEventListener) return;
+    stopListeningToTheWindow(); // never register twice
+    globalThis.addEventListener('online', onOnline);
+    globalThis.addEventListener('pagehide', onLeaving);
+    globalThis.document?.addEventListener('visibilitychange', onVisible);
+    globalThis.document?.addEventListener('visibilitychange', onHidden);
+  }
+  const onHidden = () => globalThis.document?.visibilityState === 'hidden' && onLeaving();
+  function stopListeningToTheWindow() {
+    globalThis.removeEventListener?.('online', onOnline);
+    globalThis.removeEventListener?.('pagehide', onLeaving);
+    globalThis.document?.removeEventListener('visibilitychange', onVisible);
+    globalThis.document?.removeEventListener('visibilitychange', onHidden);
+  }
 
-  async function start() {
+  async function start(quiet = false) {
     const mine = ++generation;
     stopped = false;
-    set({ status: 'loading', error: null });
+    clearTimeout(offlineTimer);
+    listenToTheWindow(); // before any network call, so "back online" is heard even if the first load fails
+    // A quiet retry (from the offline screen) keeps the saved scorecard on show instead of flashing a spinner.
+    if (!quiet) set({ status: 'loading', error: null });
     try {
       await loadSnapshot();
     } catch (err) {
-      if (mine === generation) set({ status: 'error', error: err.message });
+      if (mine !== generation) return;
+      const saved = readSaved();
+      if (!saved) {
+        set({ status: 'error', error: err.message });
+        return;
+      }
+      // No network, but we have the last scorecard: show it, say how old it is, and keep trying.
+      set({
+        status: 'offline',
+        error: err.message,
+        match: saved.match,
+        balls: saved.balls,
+        lastSeq: saved.balls.at(-1).seq,
+        leaderboard: saved.leaderboard ?? [],
+        summaries: saved.summaries ?? [],
+        offlineSince: saved.savedAt,
+      });
+      offlineTimer = setTimeout(() => start(true), OFFLINE_RETRY_MS);
       return;
     }
     // React StrictMode (development) starts, stops and starts again: only the newest start may connect.
     if (stopped || mine !== generation) return;
+    set({ offlineSince: null, status: 'reconnecting' }); // loaded: the socket opening makes it live
     connect();
     // Dead-connection watchdog: the server sends a ball every 2.5 s, so long silence means the socket
     // is stuck (a phone in a tunnel does not always get a close event). Close it and replay.
@@ -229,12 +302,6 @@ export function createLiveStore({
     watchdog = setInterval(() => {
       if (ws && ws.readyState === 1 && now() - lastMessageAt > STALE_MS) ws.close();
     }, 5_000);
-    if (listenToWindow && globalThis.addEventListener) {
-      globalThis.removeEventListener('online', onOnline);
-      globalThis.document?.removeEventListener('visibilitychange', onVisible);
-      globalThis.addEventListener('online', onOnline);
-      globalThis.document?.addEventListener('visibilitychange', onVisible);
-    }
   }
 
   function stop() {
@@ -244,9 +311,9 @@ export function createLiveStore({
     clearTimeout(noticeTimer);
     clearTimeout(stableTimer);
     clearTimeout(detailTimer);
+    clearTimeout(offlineTimer);
     clearInterval(watchdog);
-    globalThis.removeEventListener?.('online', onOnline);
-    globalThis.document?.removeEventListener('visibilitychange', onVisible);
+    stopListeningToTheWindow();
     const socket = ws;
     ws = null;
     socket?.close();
@@ -260,7 +327,7 @@ export function createLiveStore({
     },
     start,
     stop,
-    retry: start,
+    retry: () => start(),
     refreshDetail,
     // Let a view show its own new chat message at once; the broadcast copy is dropped as a duplicate by id.
     addChat(message) {
