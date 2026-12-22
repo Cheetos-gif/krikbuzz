@@ -37,8 +37,8 @@ export function loadConfig(env = process.env) {
     summaryPerDay: Number(env.SUMMARY_LLM_PER_DAY ?? 10),
     moderationPerDay: Number(env.MODERATION_LLM_PER_DAY ?? 25),
     askPerDay: Number(env.ASK_LLM_PER_DAY ?? 35),
-    moderationPerMinute: Number(env.MODERATION_LLM_PER_MIN ?? 60), // AI moderation calls per minute
-    askPerMinute: Number(env.ASK_LLM_PER_MIN ?? 30), // AI Ask calls per minute (all fans together)
+    moderationPerMinute: Number(env.MODERATION_LLM_PER_MIN ?? 10), // AI moderation calls per minute
+    askPerMinute: Number(env.ASK_LLM_PER_MIN ?? 10), // AI Ask calls per minute (all fans together)
     // Any OpenAI-compatible provider. Without an API key the app runs on its non-AI fallbacks.
     llm: env.LLM_API_KEY
       ? {
