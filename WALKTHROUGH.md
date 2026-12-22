@@ -255,3 +255,74 @@ choosing the number.
    than reading the number the API reports?
 5. A fan last saw ball 778, loses signal, and comes back. What exactly does the server do, and what
    stops them getting ball 779 twice?
+
+## Hosting day (Tue 22 Dec): putting the website and backend on different hosts
+
+The plan was to serve the website from the same Node process as the backend. You chose a free setup
+instead: the website on **Vercel**, the backend on a friend's **VM**. That is a real design change, so
+here is what it changes and why.
+
+### Why HTTPS suddenly matters
+
+A page on Vercel is served over HTTPS. Browsers refuse to let an HTTPS page call a plain `http://` API or
+open a plain `ws://` socket. This is called **mixed content**. If the backend were plain HTTP, the website
+would load fine and then every request would fail quietly. So the backend must answer on `https://` and
+`wss://`.
+
+We do not put TLS inside our Node app. A small program in front does it: **Caddy**. Caddy gets a free
+certificate, renews it, decrypts the traffic and passes plain traffic to the app. It forwards WebSockets
+with no extra settings. Caddy needs a hostname (not a bare IP address), so the VM gets a free
+`something.duckdns.org` name.
+
+```
+phone ──https/wss──▶ Caddy (certificate) ──▶ app ──▶ Postgres        website: Vercel
+```
+
+### Three things the new layout changes in our code
+
+1. **CORS, because the website and the API are now different origins.** The browser asks the API "may a
+   page from krikbuzz.vercel.app call you?" and the API must say yes. We keep an allowlist (`CORS_ORIGINS`)
+   and it understands a wildcard for one label, `https://*.vercel.app`, so Vercel's preview deploys work.
+   A look-alike such as `https://evil.com/.vercel.app` or `https://a.b.vercel.app` does not match. Scripts
+   with no `Origin` header, like the judges' tests, are always allowed. CORS protects browsers, not servers.
+2. **Who is the client? (the bug I found before it hurt us).** We limit each address to a number of open
+   sockets. Behind Caddy, every connection arrives from Caddy's own address, so every fan would look like
+   the same person, and the 51st fan on the whole site would have been refused. The real address is in the
+   `X-Forwarded-For` header that Caddy appends. We read it **counting from the end** of the list: Caddy adds
+   its entry last, so anything a client wrote itself sits further left and is ignored. A test proves a
+   client cannot dodge the cap by writing its own header. I also raised the cap from 50 to 200, since the
+   judges' 50 clients come from one address and reconnects overlap.
+3. **A bare `/` now answers** `{"name":"krikbuzz","status":"ok"}`, so a host or uptime probe that visits the
+   root sees a healthy service instead of an error page.
+
+### What I proved, not just wrote
+
+I built the Docker image and started the whole stack on this machine (Postgres, the app, and Caddy with a
+real TLS certificate for `localhost`), then tested it the way Vercel and the judges will:
+
+- HTTPS health check and the root route answered.
+- The CORS preflight a JSON POST triggers returned the Vercel origin; a foreign origin got nothing.
+- 50 signups and 50 logins from one address all returned 200.
+- **60 fans connected over `wss://`** and all 60 got a gapless, in-order, duplicate-free feed. The slowest
+  fan trailed the fastest by **27 ms** per ball (the limit is 1,000 ms).
+- A reconnect with `since=87` replayed 88, 89, 90, and so on, starting exactly after the last ball.
+- Chat over HTTPS returned 200, and abuse got 422.
+
+(My first check said "not all fans got the same balls". That was my test, not the server: fans connected a
+few hundred milliseconds apart, so early ones saw one more ball. I rechecked properly before believing it.)
+
+### The one risk I cannot code away
+
+The backend now depends on a friend's VM staying on. The judges may mark after the 27th. If the VM is down
+when they run the 50-client test, those 20 marks are gone, whatever the code quality. Ask your friend to
+confirm it stays up through the end of December, and check the live address on the 26th and 27th.
+
+### Practice questions (Hosting day)
+
+1. Why can a Vercel page not call `http://your-vm:3000`, and what do we put in front of the app to fix it?
+2. A fan's socket reaches our app from Caddy's address. How does the app learn the fan's real address, and
+   why does it count the `X-Forwarded-For` list from the end instead of the start?
+3. What does CORS protect, and why do the judges' scripts get through even though they are not on the
+   allowlist?
+4. We allow `https://*.vercel.app` but reject `https://evil.com/.vercel.app`. Why does that matter?
+5. Name the one thing in this setup that could cost 20 marks even if every line of code is correct.

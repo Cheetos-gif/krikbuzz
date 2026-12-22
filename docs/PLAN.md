@@ -250,16 +250,15 @@ bonus, then deployment, then the rest. Each day ends with a review, a `WALKTHROU
 | --- | --- | --- | --- |
 | **Tue 22** (today) | Review and fixes (done). Website part 1: Vite + React app, scoreboard, ball feed with commentary, live WebSocket with reconnect and replay, loading/empty/error states | `react-patterns`, `frontend-patterns` | Balls appear on a phone-sized screen and survive a dropped connection |
 | **Wed 23** | Website part 2: sign up and log in, predictions, leaderboard, chat, Ask the match. Accessibility pass. Browser-verified end to end | `frontend-a11y`, `webapp-testing` | Every mandatory feature is usable on a 360 px screen; screenshots saved as evidence |
-| **Thu 24** | Serve the built client from Express. Deploy to the chosen host. Run the 50-client load test against the live URL and save the numbers | `webapp-testing` | A public link works and the load test shows every ball under 1 s |
+| **Thu 24** | Friend deploys the backend from `docs/DEPLOY.md` (Docker + Caddy + DuckDNS); website deployed to Vercel with `VITE_API_URL` / `VITE_WS_URL`. Run the 50-client load test against the live `wss://` URL and save the numbers | `webapp-testing` | A public HTTPS link works and the load test shows every ball under 1 s |
 | **Fri 25** | AI live run with the real key (`npm run ai-eval`), tune prompts, set the commentary budget from the real limits. Redis pub/sub, two instances (G1). CI workflow | — | AI answers come from the model and stay grounded; a fan on each instance sees every ball |
 | **Sat 26** | `docs/DESIGN_DECISIONS.md` (the three walkthrough questions), README API table, evidence folder. Bonuses: PWA offline scorecard, then voice Ask | `architecture-decision-records`, `asd-ste100` | Docs read cleanly; bonuses work on the live link |
 | **Sun 27** | Wicket push notifications if time. Morning: 20-minute mock walkthrough. Afternoon: fix what it exposes, final checks. **Submit by 8 PM** | — | You can answer the three big questions without notes |
 
 Two dependencies sit outside my control and both are now on the critical path:
 
-1. **Hosting**, needed by **Wed 23** so Thursday's deployment is not rushed.
-2. **An AI key** (Groq or Gemini), needed by **Fri 25**. Without it the AI areas run on fallbacks,
-   which still work but visibly weaken an 18-mark area.
+1. **The VM**, set up by your friend from `docs/DEPLOY.md` by **Wed 23** so Thursday's load test is not rushed. Needs: Docker, ports 80/443 open, a DuckDNS name pointing at it.
+2. **AI key**: done on 22 Dec (Groq, `qwen/qwen3.8-27b`). Nothing outstanding.
 
 ## Decisions already made
 
@@ -277,7 +276,7 @@ goes in `docs/DESIGN_DECISIONS.md` on Sat 26.
 | We compute the facts, the AI only phrases them, and every number is checked afterwards | Trusting the model | This is the answer to "how do you stop the AI inventing stats" |
 | Every AI feature has a non-AI fallback | Failing when the AI is down | A ball always gets a line; chat still blocks abuse; the match never stalls |
 | Replay bounded at 2,000 balls with a `resync` message | Replaying all history | The demo never ends, so `since=0` would otherwise be tens of thousands of rows per fan |
-| React + Vite, built files served by the same Express process | A separately hosted client | One deploy, one origin, no CORS in production, and the WebSocket shares the host |
+| React + Vite on Vercel, backend + Postgres on a VM behind Caddy (HTTPS/WSS) | Serving the built client from Express | Free hosting for both. Costs us a cross-origin setup: a CORS allowlist, configurable API/WS URLs, and TLS on the VM, because browsers block `http://`/`ws://` from an HTTPS page. Risk: the VM must stay up through marking |
 | Overs numbered from 0 in the database | 1-based | Matches cricket notation (ball 12.3 is in over 12); texts shown to people use 1-based |
 | `bcryptjs` | native `bcrypt` | Installs anywhere without a compiler, which matters on Windows and unknown hosts |
 
@@ -290,10 +289,9 @@ Settled earlier: GitHub repo in Chitrita's account (private now, public at submi
 
 | Risk | What we do about it |
 | --- | --- |
-| No AI key yet, so commentary, moderation, Ask and summaries all run on fallbacks. The AI area is 18 marks. | Every feature works without a key, so nothing is blocked. The moment a key exists, `npm run ai-eval` proves the real model's behaviour. Groq sign-in is failing, so Gemini is the backup. |
-| Free AI tiers are small. One commentary line per ball is about 1,440 calls an hour. | Shared per-minute budgets for commentary, moderation and Ask; the AI is skipped when nobody is watching; templates fill every gap. |
-| No host chosen, and the 20-mark realtime test needs a public link. | Decide by Wed 23. The server already supports it: `TRUST_PROXY`, `RUN_SIMULATOR`, CORS and a details health route are all in place. |
-| The host sleeps or restarts, so the demo match stops. | Pick an always-on host. The simulator resumes from `sim_state` after any restart. |
+| The AI runs on Groq's free tier: about 100 requests a day per model, and it answers 429 to bursts. | Daily caps by priority (Ask, then moderation, then summaries, then commentary), commentary only on wickets and boundaries, low per-minute guards, and a fallback for every feature. Verified against the real model on 22 Dec: `docs/evidence/ai-eval.md`. |
+| The backend runs on a friend's VM, and the 20-mark realtime test needs it publicly reachable over HTTPS/WSS. If the VM is down while judges test, those marks are lost. | The stack is packaged and proven locally (`docs/DEPLOY.md`: Docker, Caddy, Postgres, 60 wss fans, 27 ms spread). Ask the friend to confirm the VM stays up through the end of December, and check the live URL on the 26th and 27th. |
+| The host sleeps or restarts, so the demo match stops. | Every container restarts by itself (`restart: unless-stopped`) and the simulator resumes from `sim_state`. |
 | The judges' 50-client test runs from far away and network lag eats the 1-second budget. | Each ball is serialised once and sent immediately, with no batching. Measure from another region in Thursday's load test. |
 | Scope creep from bonuses. | Bonuses start only after the website, deployment and docs are done. |
 | You can't explain a part in the walkthrough. | Daily reviews, `WALKTHROUGH.md`, practice questions, Sunday mock. |

@@ -19,8 +19,11 @@ a real-time cricket match centre with AI. Full brief: `docs/BRIEF.md`. Full plan
 
 ## Decisions made
 - **Stack:** Node.js 22 + Express (API), `ws` (plain WebSockets, NOT Socket.IO: the judges' test speaks raw
-  WebSocket), Postgres (source of truth), Redis pub/sub (for 2 instances), React + Vite website served by the
-  same Node server. Tests: Node's built-in `node --test` + supertest. CI: GitHub Actions with Postgres + Redis.
+  WebSocket), Postgres (source of truth), Redis pub/sub (for 2 instances), React + Vite website on **Vercel**.
+  Tests: Node's built-in `node --test` + supertest. CI: GitHub Actions with Postgres + Redis.
+- **Hosting (decided 22 Dec):** website on Vercel; backend + Postgres on a friend's VM in Docker, behind Caddy for
+  HTTPS/WSS (a Vercel page cannot call `http://` or `ws://`). Cross-origin, so CORS is an allowlist (`CORS_ORIGINS`,
+  wildcard for previews) and the client reads `VITE_API_URL` / `VITE_WS_URL`. `TRUST_PROXY=1`. See `docs/DEPLOY.md`.
 - **AI:** any OpenAI-compatible provider (Groq preferred; Gemini works too, only base URL, key and model names change). Small fast model for commentary and moderation, larger model
   for Ask and innings summaries. Groq's free tier is tight, so commentary needs a per-minute budget, only calls the
   AI while fans are watching, and falls back to a template line. Check the real limits on Chitrita's key.
