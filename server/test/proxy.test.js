@@ -133,6 +133,27 @@ describe('WebSocket cap behind a proxy', () => {
     });
   });
 
+  it('holds the cap even when many sockets arrive at the same instant', async () => {
+    // The check happens when the upgrade arrives. If the count were taken later (after the database
+    // lookup) a burst would all pass the check first and the cap would be exceeded.
+    await withHub({ maxPerIp: 5, trustProxy: 0 }, async (url) => {
+      const results = await Promise.all(Array.from({ length: 30 }, () => connect(url)));
+      assert.equal(results.filter((r) => r === 'open').length, 5);
+      assert.equal(results.filter((r) => r === 'refused').length, 25);
+    });
+  });
+
+  it('gives the slot back when a socket closes, however it ends', async () => {
+    await withHub({ maxPerIp: 2, trustProxy: 0 }, async (url) => {
+      const first = await Promise.all([connect(url), connect(url)]);
+      assert.deepEqual(first, ['open', 'open']);
+      assert.equal(await connect(url), 'refused');
+      for (const ws of open.splice(0)) ws.terminate(); // an abrupt end, with no closing handshake
+      await new Promise((r) => setTimeout(r, 200));
+      assert.equal(await connect(url), 'open');
+    });
+  });
+
   it('without a proxy, the header is ignored and the socket address is what counts', async () => {
     await withHub({ maxPerIp: 2, trustProxy: 0 }, async (url) => {
       const results = [];

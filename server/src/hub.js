@@ -36,6 +36,16 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
       socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
       return socket.destroy();
     }
+    // Counted RIGHT HERE, in the same synchronous step as the check. Counting later (after the database
+    // lookup in onConnect) would let a burst of sockets all pass the check before any was counted, so
+    // the cap could be exceeded. The raw socket's 'close' is the one place the count is given back,
+    // which covers every way a connection can end, including one that never finishes upgrading.
+    countByIp.set(ip, (countByIp.get(ip) ?? 0) + 1);
+    socket.once('close', () => {
+      const left = (countByIp.get(ip) ?? 1) - 1;
+      if (left > 0) countByIp.set(ip, left);
+      else countByIp.delete(ip);
+    });
     wss.handleUpgrade(req, socket, head, (ws) => onConnect(ws, url.searchParams, ip));
   });
 
@@ -66,14 +76,9 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
       };
       if (!fansByMatch.has(matchId)) fansByMatch.set(matchId, new Set());
       fansByMatch.get(matchId).add(fan); // joined before reading, so no ball can be missed
-      countByIp.set(ip, (countByIp.get(ip) ?? 0) + 1);
+      // (The per-address count is taken in the upgrade handler, not here: see the comment there.)
       ws.on('pong', () => (fan.alive = true));
-      ws.on('close', () => {
-        fansByMatch.get(matchId)?.delete(fan);
-        const left = (countByIp.get(ip) ?? 1) - 1;
-        if (left > 0) countByIp.set(ip, left);
-        else countByIp.delete(ip);
-      });
+      ws.on('close', () => fansByMatch.get(matchId)?.delete(fan));
 
       await catchUp(fan);
     } catch (err) {
