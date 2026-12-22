@@ -217,8 +217,8 @@ Tests run on every push through GitHub Actions, with a real Postgres and Redis i
 
 ## What is done (as of Tue 22 Dec)
 
-The whole server is built and tested: **148 automated tests pass**, and every mandatory
-requirement except M7 (the website) has working code behind it.
+The server and the website are both built and tested: **167 server tests and 28 website tests pass**,
+and every mandatory requirement has working code behind it. What is left is deployment and proof.
 
 | Requirement | Marks | State | Proof |
 | --- | --- | --- | --- |
@@ -228,7 +228,7 @@ requirement except M7 (the website) has working code behind it.
 | M4 Predictions and leaderboard | 15 | **Done** | Locked under the same row lock a ball takes; unique constraint stops double predictions; 10/3/0 scoring inside the ball's transaction. `test/predictions.test.js` |
 | M5 Fan chat | 10 | **Done, AI layer untested live** | Sliding window 5 per 10 s, word list + AI moderation, 422. `test/chat.test.js` |
 | M6 AI commentary and Ask | 18 | **Done, running on fallbacks** | Grounding check, 4 guardrail layers, 32 tricky questions against 8 misbehaving fake AIs. No API key yet, so every answer is currently a template or a direct answer |
-| M7 Product quality | — | **Not started** | `web/` is empty |
+| M7 Product quality | — | **Built, browser-tested** | React + Vite client in `web/`: scoreboard, feed, predictions, leaderboard, chat, Ask, sign in. 28 tests. Checked at 360 px in real Chrome: no sideways scroll, keyboard path, labelled fields, live regions. Not yet deployed to Vercel |
 | G1 Two instances + Redis | — | **Not started** | The `bus` seam and `RUN_SIMULATOR=0` are ready for it |
 | G2 Innings summary | — | **Done** | Exactly 3 highlights, grounded, stored once. `test/summary.test.js` |
 | Bonuses | +30 | **Not started** | PWA, voice Ask, wicket push |

@@ -326,3 +326,71 @@ confirm it stays up through the end of December, and check the live address on t
    allowlist?
 4. We allow `https://*.vercel.app` but reject `https://evil.com/.vercel.app`. Why does that matter?
 5. Name the one thing in this setup that could cost 20 marks even if every line of code is correct.
+
+## Website day (Tue 22 Dec): the React client
+
+The client is React 19 + Vite, plain CSS, no routing or data libraries. Everything on screen comes from
+two places: one WebSocket for live things, and a handful of normal requests for actions.
+
+### The idea that matters most: one store owns the socket
+
+`web/src/lib/liveStore.js` is a small piece of plain JavaScript with no React in it. It opens the
+WebSocket, keeps the list of balls, and nothing else touches the socket. Components only read from it
+(through `useSyncExternalStore`, which React provides for exactly this). That is why the reconnect logic
+can be tested without a browser.
+
+How a phone that loses signal gets back to the right picture, from the client's side:
+
+1. It remembers `lastSeq`, the newest ball it showed.
+2. Every connection asks for `since=<lastSeq>`. After a drop, that one number is all it takes: the server
+   replays what was missed, then goes live.
+3. A ball with `seq <= lastSeq` is a **duplicate** and is ignored.
+4. A ball that **skips ahead** (`seq > lastSeq + 1`) means something was lost. The client does not show it
+   (that would leave a hole). It closes the connection, and the next one replays the gap in order.
+5. If the server says `resync` (we were too far behind to replay), the client reloads the snapshot over HTTP.
+6. The wait before reconnecting doubles each time, up to about 8 seconds, plus random jitter. If 1,000
+   phones lose signal together, they do not all knock on the server in the same second.
+7. A **watchdog** closes any connection that has been silent for 15 seconds. A ball arrives every 2.5
+   seconds, so silence means a dead connection, even when the phone never got a "closed" event.
+
+### What I proved in a real browser, not only in tests
+
+I drove real Chrome at phone size (360 px). The most useful check: I made the page's socket close, **blocked
+reconnection while the server kept bowling**, let it recover, then compared the on-screen feed with the
+server's own list. 7 balls were missed. The feed matched the server **exactly**: same balls, same order, no
+gaps, no repeats.
+
+That run also exposed two real problems, both fixed:
+
+- **A leaked connection.** In development React starts every effect twice (StrictMode). My `start()` had a
+  race, so both calls opened a socket and each tab held two. Fix: every `start()` and `stop()` bumps a
+  generation number, and a start that was overtaken does nothing. A test calls `start()`, `stop()`,
+  `start()` and asserts exactly one socket. I removed the fix to confirm the test fails without it.
+- **A missing `<h1>`** on the match page. The other pages had one, which a screen reader uses to say
+  where you are.
+
+(One false alarm too: my test counted "3.2 appears twice" as a duplicate. It was a wide, which does not
+advance the over count. I checked against the server's list instead of trusting my own label count.)
+
+### Accessibility choices, and the reason for each
+
+- **Every field has a real `<label>`.** Errors sit next to the field, are linked with `aria-describedby`,
+  and are announced with `role="alert"`. On a failed submit, focus moves to the first bad field.
+- **The screen reader is not spammed.** A ball arrives every 2.5 seconds, and announcing each one would be
+  unbearable. A polite live region announces only wickets, boundaries, the end of an over and the end of an
+  innings. It is worked out while rendering from the list of balls, with no effect and no extra state.
+- **`aria-label` is not used on plain paragraphs or spans**, because screen readers ignore it there. Hidden
+  text (`sr-only`) carries the meaning instead, for example "55 for 5" next to the large "55/5".
+- **Buttons are buttons, not clickable divs.** Every control is at least 40 px tall. There is a skip link,
+  and when the section changes, focus moves to the new content.
+- **Reduced motion is respected**, and colours were chosen for contrast.
+
+### Practice questions (Website day)
+
+1. A phone loses signal for 20 seconds and reconnects. Which number does it send, what does the server do,
+   and what stops a ball from showing twice?
+2. The client sees ball 14 arrive when it last showed ball 11. What does it do, and why not just show 14?
+3. Why does the reconnect wait grow, and why is there random jitter in it?
+4. Why does a screen reader announce only wickets, boundaries and overs, not every ball?
+5. React ran my `start()` twice in development and every tab ended up with two sockets. What was the cause,
+   and how does a generation number fix it?
