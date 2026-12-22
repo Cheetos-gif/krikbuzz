@@ -21,4 +21,5 @@ npm test                      # unit + API tests (uses TEST_DATABASE_URL)
 - `server/src/sim/` ball simulator (pure engine + database runner)
 - `server/src/routes/` HTTP API
 - `server/src/db/schema.sql` Postgres tables
-- `web/` React site (not built yet)
+- `web/` React site (Vite). `cd web && npm install && npm run dev`; tests with `npm test`. Deployed on Vercel; see `web/.env.example` for the backend URLs
+- `deploy/` and `docs/DEPLOY.md` the backend on a VM: Docker, Postgres and Caddy (HTTPS/WSS)

@@ -7,3 +7,4 @@ web/dist/
 coverage/
 *.log
 .DS_Store
+.chrome-test-profile/
