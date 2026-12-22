@@ -394,3 +394,62 @@ advance the over count. I checked against the server's list instead of trusting 
 4. Why does a screen reader announce only wickets, boundaries and overs, not every ball?
 5. React ran my `start()` twice in development and every tab ended up with two sockets. What was the cause,
    and how does a generation number fix it?
+
+## Proof day (Tue 22 Dec): expired tokens, the load test, and CI
+
+### An expired login should not look like a broken app
+
+A login token lasts 24 hours. When it runs out, the server answers 401 to the next chat message or
+prediction, and before this change the fan just saw "invalid or expired token". Now:
+
+- **On load**, the client reads the expiry out of the token (a token is three parts joined by dots, and the
+  middle part is readable text). If it has already run out, the saved login is dropped and the page says
+  "Your session expired. Please sign in again." The client cannot **verify** the token (only the server has
+  the secret), so it only uses this to avoid a pointless failed request. If it cannot read a token, it
+  leaves the decision to the server.
+- **On any 401 for a request that carried a token**, the fan is signed out, in one place (`api.js`), not
+  screen by screen.
+- Two details that matter: a wrong password on the sign-in form sends **no token**, so it never counts as an
+  expired session. And a late 401 for an OLD token is ignored if the fan has already signed in again, so a
+  slow request cannot log out a fresh session. I removed that guard to check, and its test fails.
+
+### The load test: how we get the 20-mark number
+
+`server/scripts/load-test.js` is the script to point at the live link. It does two things.
+
+**Phase 1, live delivery.** 50 fans connect and listen. For every ball we measure how long each fan took
+to receive it **from the moment the server saved it**. That needs the two clocks to agree, and they never
+quite do, so the script first asks the server for its time (`/api/health/details` now returns `serverTime`)
+and takes the round-trip midpoint to estimate the difference. This is the same idea as NTP. The error is
+about half the round-trip time, and the script prints it. It then reports p50, p95, p99 and max, and counts
+any delivery over 1,000 ms.
+
+**Phase 2, catching up.** Ten of the fans are cut off, wait while the server keeps bowling, reconnect with
+`since=<last seq>`, and the script checks that each got **every missed ball exactly once, in order, starting
+right after their last ball**, and that the result equals the server's own list. The fans that stayed
+connected must not notice anything.
+
+A local dry run (50 fans, 25 seconds): 1,250 deliveries, **p99 55 ms**, max 76 ms, zero missing, zero
+duplicates, and 90 missed balls replayed correctly for 10 of 10 fans. Saved as
+`docs/evidence/load-test-local.md`. (That is on one machine with no network in between. The real number
+comes from running it against the live address.)
+
+**I tried to break it.** A test that cannot fail proves nothing, so I changed the server to ignore `since`.
+The script reported "0 of 5 fans replayed correctly" and **FAIL**. Then I restored the server exactly.
+
+### CI: the green tick
+
+`.github/workflows/ci.yml` runs on every push: the server tests against a real Postgres, the website tests
+and build, and a build of the backend's Docker image. The point is that anyone looking at the repository can
+see that the code at every commit passed, without taking our word for it.
+
+### Practice questions (Proof day)
+
+1. The client can read when a token expires but cannot verify it. Why is reading it still useful, and why
+   must the server still check it?
+2. A wrong password on the sign-in form returns 401, just like an expired token. Why does the client not
+   sign the fan out for it?
+3. The load test and the server have different clocks. How does the script work out the difference, and
+   what is the size of the possible error?
+4. In phase 2, what are the four things the script checks about a fan that reconnected?
+5. I changed the server to ignore `since` and the script failed. Why was that a useful thing to do?
