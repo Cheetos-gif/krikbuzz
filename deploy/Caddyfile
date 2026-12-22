@@ -1,0 +1,6 @@
+# Caddy terminates TLS and forwards to the app. It fetches and renews the certificate by itself, and
+# proxies WebSockets (wss://) with no extra settings.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
