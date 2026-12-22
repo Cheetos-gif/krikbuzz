@@ -4,7 +4,7 @@ Dec 21, 2026 · @Chitrita
 
 ## The big picture
 
-We will ship one Node.js server, one Postgres database, one Redis and one React website, deployed at a single public link by Saturday 26 December, with Sunday kept for a mock walkthrough.
+We ship one Node.js server, one Postgres database, one Redis and one React website at a single public link, with Sunday 27 December kept for a mock walkthrough and the 8 PM submission.
 
 In plain terms, the app has five moving parts:
 
@@ -215,40 +215,88 @@ Every must-have gets an automated test whose output we save as evidence in the r
 
 Tests run on every push through GitHub Actions, with a real Postgres and Redis inside the test run, so the green tick on each commit is itself evidence. Commits will be small and well-described, one feature at a time, because commit history is part of the Engineering score.
 
-## Day-by-day plan
+## What is done (as of Tue 22 Dec)
 
-The must-haves are done by Thursday night, so Friday and Saturday absorb anything that slips before they go to polish and bonuses. Each day ends with a review session: I show you what was built, you ask questions, `WALKTHROUGH.md` grows by that day’s part, and you get 5 practice questions.
+The whole server is built and tested: **148 automated tests pass**, and every mandatory
+requirement except M7 (the website) has working code behind it.
 
-| Day | Build | You learn and review | Done when |
+| Requirement | Marks | State | Proof |
 | --- | --- | --- | --- |
-| Mon 21 | Plan agreed. Repo set up, database tables, simulator, balls API, health | How a web server, a database and a request fit together; what `seq` is | This plan approved |
-| Tue 22 | Auth and roles, WebSocket hub with reconnect replay, first deploy of the API | Tokens and hashing; WebSockets vs normal requests; the replay queue | A phone on the live link sees balls arrive; replay test passes |
-| Wed 23 | Predictions with locking and scoring, leaderboard, chat with rate limit and moderation | Transactions and unique constraints; sliding-window rate limits | Prediction and chat tests pass |
-| Thu 24 | AI: commentary with fallback, Ask the match with the 4 guardrail layers, innings summary | Grounding an AI in data; why we check numbers after the AI answers | Guardrail test suite passes; all must-haves done |
-| Fri 25 | Website: scoreboard, ball feed, predict, leaderboard, chat, Ask; loading, empty and error states; accessibility pass | How the React screens talk to the API and WebSocket | Full flow works on a phone |
-| Sat 26 | Two instances with Redis, load tests (50 and 1,000+ fans), PWA offline scorecard, voice Ask, wicket push if time, docs and evidence | What Redis pub/sub does; reading load test numbers | Submission-ready: live link, repo, README, design decisions doc, evidence |
-| Sun 27 | Morning: mock walkthrough (20 minutes, the AI judge’s style of questions). Afternoon: fix anything it exposes, final checks on the live link. Submit by 8 PM; deadline is midnight | Explaining it all in your own words | You can answer the three big questions without notes |
+| M1 Auth and roles | 10 | **Done** | bcrypt + JWT, role read from the database on every request, admin-only `/simulate`. `test/auth.test.js` |
+| M2 Live feed and scorecard | 12 | **Done** | Ball + simulator state in one transaction; a whole match is recomputed and compared to every stored snapshot. `test/simulator.db.test.js` |
+| M3 Realtime | 20 | **Code done, unproven on a live link** | Reconnect replay, bounded at 2,000 balls with a `resync`; 50 fans under 1 s locally. `test/ws.test.js`. Still needs the judges' test against a public URL |
+| M4 Predictions and leaderboard | 15 | **Done** | Locked under the same row lock a ball takes; unique constraint stops double predictions; 10/3/0 scoring inside the ball's transaction. `test/predictions.test.js` |
+| M5 Fan chat | 10 | **Done, AI layer untested live** | Sliding window 5 per 10 s, word list + AI moderation, 422. `test/chat.test.js` |
+| M6 AI commentary and Ask | 18 | **Done, running on fallbacks** | Grounding check, 4 guardrail layers, 32 tricky questions against 8 misbehaving fake AIs. No API key yet, so every answer is currently a template or a direct answer |
+| M7 Product quality | — | **Not started** | `web/` is empty |
+| G1 Two instances + Redis | — | **Not started** | The `bus` seam and `RUN_SIMULATOR=0` are ready for it |
+| G2 Innings summary | — | **Done** | Exactly 3 highlights, grounded, stored once. `test/summary.test.js` |
+| Bonuses | +30 | **Not started** | PWA, voice Ask, wicket push |
 
-One dependency matters: hosting must be chosen by Tuesday morning, because a live link is needed early to run the realtime test against it, not just on my machine. Submission closes at midnight at the end of Sunday 27 December, so we aim to submit by Sunday 8 PM, leaving four hours of buffer.
+Also missing: deployment, `docs/DESIGN_DECISIONS.md`, `docs/evidence/`, the load-test script,
+and the CI workflow.
 
-## Risks, open decisions and glossary
+A security and contract review on 21–22 Dec fixed: a weak JWT secret, unbounded ball replay,
+auth rate limits too low for a 50-client run, missing CORS, 201 where 200 is safer, an empty
+`since` closing the socket, commentary reusing the `seq` key, and unbudgeted AI calls.
+
+## Day-by-day plan to submission
+
+Ordered by marks at risk: the website first because it gates the 20-mark realtime test and every
+bonus, then deployment, then the rest. Each day ends with a review, a `WALKTHROUGH.md` section and
+5 practice questions.
+
+| Day | Build | Skill to use | Done when |
+| --- | --- | --- | --- |
+| **Tue 22** (today) | Review and fixes (done). Website part 1: Vite + React app, scoreboard, ball feed with commentary, live WebSocket with reconnect and replay, loading/empty/error states | `react-patterns`, `frontend-patterns` | Balls appear on a phone-sized screen and survive a dropped connection |
+| **Wed 23** | Website part 2: sign up and log in, predictions, leaderboard, chat, Ask the match. Accessibility pass. Browser-verified end to end | `frontend-a11y`, `webapp-testing` | Every mandatory feature is usable on a 360 px screen; screenshots saved as evidence |
+| **Thu 24** | Serve the built client from Express. Deploy to the chosen host. Run the 50-client load test against the live URL and save the numbers | `webapp-testing` | A public link works and the load test shows every ball under 1 s |
+| **Fri 25** | AI live run with the real key (`npm run ai-eval`), tune prompts, set the commentary budget from the real limits. Redis pub/sub, two instances (G1). CI workflow | — | AI answers come from the model and stay grounded; a fan on each instance sees every ball |
+| **Sat 26** | `docs/DESIGN_DECISIONS.md` (the three walkthrough questions), README API table, evidence folder. Bonuses: PWA offline scorecard, then voice Ask | `architecture-decision-records`, `asd-ste100` | Docs read cleanly; bonuses work on the live link |
+| **Sun 27** | Wicket push notifications if time. Morning: 20-minute mock walkthrough. Afternoon: fix what it exposes, final checks. **Submit by 8 PM** | — | You can answer the three big questions without notes |
+
+Two dependencies sit outside my control and both are now on the critical path:
+
+1. **Hosting**, needed by **Wed 23** so Thursday's deployment is not rushed.
+2. **An AI key** (Groq or Gemini), needed by **Fri 25**. Without it the AI areas run on fallbacks,
+   which still work but visibly weaken an 18-mark area.
+
+## Decisions already made
+
+Recorded here so the walkthrough can defend them. Full reasoning for the three graded questions
+goes in `docs/DESIGN_DECISIONS.md` on Sat 26.
+
+| Decision | Instead of | Why |
+| --- | --- | --- |
+| Node 22 + Express, one process for API + hub + simulator | Separate services | Fewer moving parts to deploy and explain this week; the split is a clear later step |
+| Plain `ws` | Socket.IO | The judges' test speaks raw WebSocket; Socket.IO adds its own protocol on top |
+| Postgres as the single source of truth, `seq` as the shared counter | In-memory state | Replay correctness never depends on the network or Redis, only on the database |
+| Score snapshot stored on every ball | Summing balls on read | The scoreboard is one row read, and a replayed ball shows the exact score fans saw live |
+| Scoring an over inside the ball's own transaction | A separate job | A crash can never leave an over half-scored |
+| Prediction locking via the match row lock a ball already takes | A separate lock or check | One lock orders balls and predictions against each other, so nothing can slip in |
+| We compute the facts, the AI only phrases them, and every number is checked afterwards | Trusting the model | This is the answer to "how do you stop the AI inventing stats" |
+| Every AI feature has a non-AI fallback | Failing when the AI is down | A ball always gets a line; chat still blocks abuse; the match never stalls |
+| Replay bounded at 2,000 balls with a `resync` message | Replaying all history | The demo never ends, so `since=0` would otherwise be tens of thousands of rows per fan |
+| React + Vite, built files served by the same Express process | A separately hosted client | One deploy, one origin, no CORS in production, and the WebSocket shares the host |
+| Overs numbered from 0 in the database | 1-based | Matches cricket notation (ball 12.3 is in over 12); texts shown to people use 1-based |
+| `bcryptjs` | native `bcrypt` | Installs anywhere without a compiler, which matters on Windows and unknown hosts |
+
+Settled earlier: GitHub repo in Chitrita's account (private now, public at submission); match length
+10 overs a side; the demo match loops forever with no pause between innings.
+
+## Risks and glossary
 
 ### Risks
 
 | Risk | What we do about it |
 | --- | --- |
-| Groq’s free tier is small. One commentary line per ball is about 1,440 calls per hour of match, and some free models allow only around 100 requests a day ([Groq rate limits](https://console.groq.com/docs/rate-limits)). | Use the model with the highest free limit for commentary, call the AI only while fans are watching, keep a per-minute budget, and fall back to the template so every ball still has a line. We check your account’s real limits once the key exists. |
+| No AI key yet, so commentary, moderation, Ask and summaries all run on fallbacks. The AI area is 18 marks. | Every feature works without a key, so nothing is blocked. The moment a key exists, `npm run ai-eval` proves the real model's behaviour. Groq sign-in is failing, so Gemini is the backup. |
+| Free AI tiers are small. One commentary line per ball is about 1,440 calls an hour. | Shared per-minute budgets for commentary, moderation and Ask; the AI is skipped when nobody is watching; templates fill every gap. |
+| No host chosen, and the 20-mark realtime test needs a public link. | Decide by Wed 23. The server already supports it: `TRUST_PROXY`, `RUN_SIMULATOR`, CORS and a details health route are all in place. |
 | The host sleeps or restarts, so the demo match stops. | Pick an always-on host. The simulator resumes from `sim_state` after any restart. |
-| The judges’ 50-client test runs from far away and network lag eats the 1-second budget. | Send each ball the instant it is saved, with no batching, and measure from another region with the load test. |
-| Scope creep from bonuses. | Bonuses start only after every must-have test is green. |
-| You can’t explain a part in the walkthrough. | Daily reviews, `WALKTHROUGH.md`, practice questions, Sunday mock. |
-
-### Open decisions
-
-- [ ] Hosting: Railway, Render (paid) or Fly.io, needed by Tue 22 Dec.
-- [ ] Code location: your local krikbuzz folder (VS Code); I’ll ask for access to it when we start.
-- [ ] GitHub repo: OK to create it in your account, private now, public at submission.
-- [ ] Match length: 10 overs a side (about 6 minutes per innings at 2.5 s a ball) is proposed, so the demo goes through innings breaks, summaries and chases often.
+| The judges' 50-client test runs from far away and network lag eats the 1-second budget. | Each ball is serialised once and sent immediately, with no batching. Measure from another region in Thursday's load test. |
+| Scope creep from bonuses. | Bonuses start only after the website, deployment and docs are done. |
+| You can't explain a part in the walkthrough. | Daily reviews, `WALKTHROUGH.md`, practice questions, Sunday mock. |
 
 ### Glossary
 

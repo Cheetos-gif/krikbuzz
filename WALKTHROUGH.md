@@ -187,3 +187,71 @@ When the last ball of an innings is saved, we compute the facts (top three score
 3. Someone asks "How many sixes did Virat hit?". Trace it through the code. Does the AI even get asked?
 4. What is the number check unable to catch? How do we limit that risk?
 5. Groq is slow, so the commentary request takes 20 seconds. What does the fan see for that ball, and why can the match not stall?
+
+## Review day (Tue 22 Dec): two contract fixes
+
+Before building the website, I reviewed everything against the brief and ran the app for real.
+The good news: the hard parts behave correctly. I checked these on a running server, not just in tests.
+
+- **Reconnect replay:** a fan who had seen up to ball 778 disconnected, missed balls, reconnected with
+  `since=778` and got 779 to 789. No duplicates, no gaps, in order, starting exactly after the last
+  ball they had.
+- **Scoreboard accuracy:** I added up every ball from the feed myself and compared it to what the API
+  reports. Both said 55 for 5 in 5.3 overs, run rate 10.
+- **Roles:** a fan calling the admin route got 403, no token got 401.
+- **Chat:** five messages went through, the sixth got 429, and abuse got 422.
+- **Predictions:** the next over was accepted, a second try got 409, an over already started got 409.
+- **Ask:** "How many sixes did Virat hit?" and "What will the final score be?" were both refused.
+
+Two things were wrong, and both were my own mistakes from the hardening work the day before.
+
+### 1. The health check said too much
+
+The brief says `GET /api/health` must return exactly `{"status": "ok"}`. I had added an `ai` field so a
+deployment could show at a glance whether the AI key had arrived. That was useful, but a judge's test
+can compare the **whole** response object, and an extra field would fail it.
+
+The fix: `/api/health` returns exactly what the brief asks for and nothing else. The deployment
+information moved to a new `/api/health/details`, which also reports whether this instance is bowling.
+
+**The lesson worth remembering:** when a contract fixes the exact shape of an answer, extra helpful
+fields are a risk, not a bonus. Put the extras somewhere else.
+
+### 2. The sign-in limit was too tight for the judges
+
+To stop password guessing, signup and login share a limit per address. I had set it to 100 a minute.
+Then I counted what the judges actually do: 50 clients, each signing up **and** logging in, is 100
+calls in one burst. That is exactly at the limit, with nothing to spare, and behind a host's load
+balancer every one of those clients looks like the same address.
+
+I proved it: 120 calls in a row, and 23 of them were refused with 429.
+
+The fix: the limit is now 300 a minute. There is a test that signs up and logs in 50 fans in one burst
+using the shipped default and asserts that **not one** is refused. If someone lowers the number later,
+that test fails and says why.
+
+**The lesson:** a protection that is sized wrong is a bug. Work out the real traffic you expect before
+choosing the number.
+
+### What I deliberately left alone
+
+- **Ball history is paged at 500.** The brief says "every ball after seq", and we return at most 500
+  plus `nextSince` and `more` so a client can ask for the rest. The demo never stops, so after a day
+  there would be about 35,000 balls. Sending all of them to 50 fans at once would break the
+  one-second rule. Correct by the letter, broken in practice, is the wrong trade.
+- **`/ask` and `/balls` return one extra field.** Unlike health, these answers are read by field name,
+  so an extra one is harmless.
+- **Rate limits are still per process.** They become twice as generous with two instances. That moves
+  to Redis on Friday, which is the same work as G1.
+
+### Practice questions (Review day)
+
+1. Why is an extra field in `GET /api/health` a risk, when the same extra field in `/api/ask` is fine?
+2. The judges run 50 clients. Why did a limit of 100 sign-ins a minute nearly break us, and why does
+   the host's load balancer make it worse?
+3. Our ball history endpoint returns at most 500 balls, but the brief says "every ball after seq".
+   Defend that choice in two sentences.
+4. I checked the scoreboard by adding up the balls myself and comparing. Why is that a better check
+   than reading the number the API reports?
+5. A fan last saw ball 778, loses signal, and comes back. What exactly does the server do, and what
+   stops them getting ball 779 twice?
