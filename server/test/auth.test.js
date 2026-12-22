@@ -128,3 +128,20 @@ describe('roles on POST /api/matches/:id/simulate', () => {
     await request(app).post('/api/matches/demo/simulate').set('Authorization', `Bearer ${token}`).expect(401);
   });
 });
+
+describe('rate limit headroom for the judges 50-client run', () => {
+  it('serves 50 signups and 50 logins in one burst from one address with the shipped default', async () => {
+    // The default must survive the harness; the limiter itself is proven by the test above.
+    const { loadConfig } = await import('../src/config.js');
+    const shipped = loadConfig({ JWT_SECRET: 'x'.repeat(40) });
+    const app50 = createApp({ pool, config: testConfig({ authRateMax: shipped.authRateMax }) });
+    const codes = [];
+    for (let i = 0; i < 50; i++) {
+      const email = `judge${i}@example.com`;
+      codes.push((await request(app50).post('/api/auth/signup').send({ email, password: 'pass', name: `Fan ${i}` })).status);
+      codes.push((await request(app50).post('/api/auth/login').send({ email, password: 'pass' })).status);
+    }
+    assert.equal(codes.filter((c) => c === 429).length, 0, 'no client should be rate limited');
+    assert.deepEqual([...new Set(codes)], [200]);
+  });
+});

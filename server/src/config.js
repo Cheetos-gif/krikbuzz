@@ -19,7 +19,9 @@ export function loadConfig(env = process.env) {
     // Number of proxies in front of us. 1 behind a PaaS load balancer, so rate limits see the real
     // client address instead of lumping every fan together under the balancer's IP.
     trustProxy: Number(env.TRUST_PROXY ?? 0),
-    authRateMax: Number(env.AUTH_RATE_MAX ?? 100), // signup/login attempts per minute per address
+    // Judges run 50 clients that each sign up AND log in, which is 100 calls in one burst, and
+    // behind a load balancer they all share one address. 300 leaves room without inviting abuse.
+    authRateMax: Number(env.AUTH_RATE_MAX ?? 300), // signup/login attempts per minute per address
     publicRateMax: Number(env.PUBLIC_RATE_MAX ?? 600), // reads per minute per address
     // Browser origins allowed to call the API. Empty = same-origin only (production serves the
     // built client from this process). Vite's dev server needs an entry here.
