@@ -453,3 +453,69 @@ see that the code at every commit passed, without taking our word for it.
    what is the size of the possible error?
 4. In phase 2, what are the four things the script checks about a fan that reconnected?
 5. I changed the server to ignore `since` and the script failed. Why was that a useful thing to do?
+
+## Bonus day (Tue 22 Dec): voice Ask and the offline scorecard
+
+### Voice Ask
+
+The browser does the hard work. `SpeechRecognition` turns speech into text (Chrome, Edge and Safari; not
+Firefox), and `speechSynthesis` reads an answer aloud. Nothing goes through our server, so there is nothing
+new to secure or pay for. Both are **feature-detected**: a browser without them simply does not show the
+buttons.
+
+How it behaves: tap "Speak your question", the words appear in the box as you say them, the finished
+sentence is asked automatically, and the answer is read out. Asking by voice ticks "Read answers aloud"
+(you can untick it). It asks for one question and then stops listening.
+
+Three things I got wrong first and fixed after running it in a real browser:
+
+- **A speech failure showed up as a failed question.** Reading aloud threw an error, and the code that
+  handles errors from *asking* caught it and put a red message on a question that had worked. Reading
+  aloud is a courtesy, so it now never throws, and the answer always stays on screen.
+- **The microphone stayed "on" after the last word.** Real browsers report that listening ended, but the
+  screen should not depend on that. It now stops listening when the final sentence arrives.
+- A state value I was writing during rendering. React expects rendering to be pure, so it moved into an
+  effect.
+
+**What I could not test:** headless Chrome has no microphone, so I used a stand-in that behaves like the
+real recogniser (it sends the same events). That proves our screen and wiring; it does not prove the real
+recogniser understands Indian-accented cricket names. Try it once on a phone.
+
+### The offline scorecard (PWA)
+
+Two separate pieces, because they solve two separate problems:
+
+1. **The app itself must open with no network.** That is the job of a **service worker** (`public/sw.js`),
+   a small script the browser runs between the page and the network. It saves the page, the scripts, the
+   styles and the icons the first time, and serves them when there is no network. It touches **only this
+   site's own files**. It never touches the API or the WebSocket, because live data must never be served
+   stale from a cache. Built files have their content in their name (`index-C3eDZRav.js`), so a cached copy
+   can never be out of date. Opening the page tries the network first, so a new release is picked up.
+2. **The scorecard must be there when the app opens.** The live store saves the last good picture
+   (the match, the last 30 balls, the leaderboard) in the device's storage, at most every 5 seconds and
+   again when the page closes. With no network, it shows that copy, with a banner: "You are offline. This is
+   the scorecard as of 10:02 PM." and an Offline badge. It keeps retrying quietly, and the moment the browser
+   says it is online again, it loads for real and goes live.
+
+What I proved in real Chrome: the service worker was active and in control; the shell was cached; Chrome
+reported **no installability errors**; with the network cut and the page reloaded, the app opened and showed
+the saved scorecard (and after the close-time save, it was exactly the live score); and when the network
+came back it was live again in under 3 seconds.
+
+The offline test found a bug: the "back online" listener was only added **after a successful first load**,
+so when the app opened offline it never heard the network return and only recovered on the 10-second retry.
+It now listens from the start. A test covers it.
+
+**Not tested yet:** the service worker on the real Vercel address (it needs HTTPS, which Vercel gives), and
+the actual "Add to Home Screen" prompt, which cannot appear in a headless browser.
+
+### Practice questions (Bonus day)
+
+1. Why does the service worker ignore requests to the API, and what would go wrong if it cached them?
+2. The app's built file is called `index-C3eDZRav.js`. Why can the service worker cache it forever, but
+   must try the network first for the page itself?
+3. Offline, the app shows "as of 10:02 PM". Where is that scorecard stored, and when is it saved?
+4. Reading the answer aloud failed, and the user saw a red error on a question that had worked. What caused
+   that, and what is the rule that prevents it?
+5. The "back online" listener was added after the first successful load. Why did that break the case it
+   was meant for?

@@ -231,7 +231,9 @@ and every mandatory requirement has working code behind it. What is left is depl
 | M7 Product quality | — | **Built, browser-tested** | React + Vite client in `web/`: scoreboard, feed, predictions, leaderboard, chat, Ask, sign in. 28 tests. Checked at 360 px in real Chrome: no sideways scroll, keyboard path, labelled fields, live regions. Not yet deployed to Vercel |
 | G1 Two instances + Redis | — | **Not started** | The `bus` seam and `RUN_SIMULATOR=0` are ready for it |
 | G2 Innings summary | — | **Done** | Exactly 3 highlights, grounded, stored once. `test/summary.test.js` |
-| Bonuses | +30 | **Not started** | PWA, voice Ask, wicket push |
+| Bonus: PWA offline scorecard | +30 (shared) | **Built, browser-tested** | Manifest, icons, service worker for the app shell, last scorecard saved on the device. Chrome reports no installability errors; with the network cut, a reload still opens the app and shows the scorecard. Needs checking on the live Vercel URL |
+| Bonus: voice Ask | +30 (shared) | **Built** | Speak a question, hear the answer. Tested in real Chrome with a stand-in recogniser; **not yet tried with a real microphone** |
+| Bonus: wicket push notifications | +30 (shared) | **Not started** | Web Push with VAPID keys; the riskiest bonus |
 
 Also missing: deployment, `docs/DESIGN_DECISIONS.md`, `docs/evidence/`, the load-test script,
 and the CI workflow.
