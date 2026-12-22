@@ -30,6 +30,7 @@ describe('GET /api/health', () => {
     const res = await request(app).get('/api/health/details').expect(200);
     assert.equal(res.body.status, 'ok');
     assert.equal(res.body.ai, 'fallback'); // no LLM key in tests; a deploy should report 'enabled'
+    assert.ok(Math.abs(res.body.serverTime - Date.now()) < 5000);
   });
 });
 

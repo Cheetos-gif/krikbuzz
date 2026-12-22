@@ -57,7 +57,8 @@ export function createApp({
   // Says at a glance whether the AI key actually arrived, instead of it being discovered mid-demo
   // that every answer is a fallback.
   app.get('/api/health/details', (req, res) =>
-    res.json({ status: 'ok', ai: config.llm ? 'enabled' : 'fallback', simulator: process.env.RUN_SIMULATOR !== '0' }),
+    // serverTime lets a load-test client work out its clock offset from ours, so latency is measured honestly.
+    res.json({ status: 'ok', ai: config.llm ? 'enabled' : 'fallback', simulator: process.env.RUN_SIMULATOR !== '0', serverTime: Date.now() }),
   );
   app.use('/api/auth', authRouter({ pool, config }));
   app.use('/api/matches', publicLimiter, matchesRouter({ pool, auth }));
