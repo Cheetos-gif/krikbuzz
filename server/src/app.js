@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createAuth } from './auth.js';
+import { originMatcher } from './net.js';
 import { createSlidingWindowLimiter } from './ratelimit.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
@@ -32,8 +33,10 @@ export function createApp({
   // How many proxies sit in front of us; 1 behind a PaaS router, so rate limits see the real client.
   app.set('trust proxy', config.trustProxy);
   app.use(helmet());
-  // The production build is served from this same process, so CORS only matters for Vite in dev.
-  app.use(cors({ origin: config.corsOrigins, credentials: false }));
+  // The website lives on another origin (Vercel), so the browser needs our permission to call us.
+  // Requests with no Origin header (curl, the judges' scripts, server-to-server) are always allowed.
+  const allowed = originMatcher(config.corsOrigins);
+  app.use(cors({ origin: (origin, done) => done(null, !origin || allowed(origin)), credentials: false }));
   app.use(express.json({ limit: '10kb' }));
 
   const auth = createAuth({ pool, jwtSecret: config.jwtSecret });
@@ -48,6 +51,8 @@ export function createApp({
   });
   // The brief fixes this body exactly, so nothing extra goes in it: a judge test may compare the
   // whole object. Deployment details live on /api/health/details instead.
+  // A bare address answers too, so a host or uptime probe on / sees a healthy service.
+  app.get('/', (req, res) => res.json({ name: 'krikbuzz', status: 'ok' }));
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   // Says at a glance whether the AI key actually arrived, instead of it being discovered mid-demo
   // that every answer is a fallback.

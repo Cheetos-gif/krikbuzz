@@ -29,7 +29,8 @@ export function loadConfig(env = process.env) {
       .split(',')
       .map((o) => o.trim())
       .filter(Boolean),
-    maxWsPerIp: Number(env.MAX_WS_PER_IP ?? 50),
+    // 50 judge clients share one address, plus reconnect overlap, so this must sit well above 50.
+    maxWsPerIp: Number(env.MAX_WS_PER_IP ?? 200),
     // Free AI tiers allow about 100 requests a day PER MODEL. These daily caps share that allowance by
     // priority: fans asking questions first, then chat moderation, then summaries, then commentary.
     commentaryPerMinute: Number(env.COMMENTARY_LLM_PER_MIN ?? 20), // AI commentary calls per minute
