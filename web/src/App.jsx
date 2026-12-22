@@ -57,6 +57,21 @@ export default function App() {
       </header>
 
       <main id="content" ref={mainRef} tabIndex={-1}>
+        {auth.expired && (
+          <div className="notice" role="alert">
+            <p>Your session expired. Please sign in again.</p>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => {
+                authStore.dismissExpired();
+                setView('account');
+              }}
+            >
+              Sign in
+            </button>
+          </div>
+        )}
         {snap.notice && (
           <p className="notice" role="status">
             {snap.notice}

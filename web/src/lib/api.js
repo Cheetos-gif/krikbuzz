@@ -1,5 +1,12 @@
 import { API_URL, MATCH_ID } from '../config.js';
 
+// Called when the server rejects a token we sent (401). The auth store registers itself here, so every
+// request in the app signs the fan out the same way, instead of each screen handling it separately.
+let onUnauthorized = () => {};
+export const setUnauthorizedHandler = (fn) => {
+  onUnauthorized = fn;
+};
+
 export class ApiError extends Error {
   constructor(status, message, body = null) {
     super(message);
@@ -30,6 +37,9 @@ export async function api(path, { method = 'GET', body, token, signal, fetchImpl
   } catch {
     /* an empty or non-JSON body */
   }
+  // A 401 on a request that carried a token means the token is no longer good. (A wrong password on
+  // login sends no token, so it never lands here.)
+  if (res.status === 401 && token) onUnauthorized(token);
   if (!res.ok) throw new ApiError(res.status, data?.error ?? `Request failed (${res.status})`, data);
   return data;
 }
