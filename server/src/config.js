@@ -30,7 +30,13 @@ export function loadConfig(env = process.env) {
       .map((o) => o.trim())
       .filter(Boolean),
     maxWsPerIp: Number(env.MAX_WS_PER_IP ?? 50),
+    // Free AI tiers allow about 100 requests a day PER MODEL. These daily caps share that allowance by
+    // priority: fans asking questions first, then chat moderation, then summaries, then commentary.
     commentaryPerMinute: Number(env.COMMENTARY_LLM_PER_MIN ?? 20), // AI commentary calls per minute
+    commentaryPerDay: Number(env.COMMENTARY_LLM_PER_DAY ?? 20),
+    summaryPerDay: Number(env.SUMMARY_LLM_PER_DAY ?? 10),
+    moderationPerDay: Number(env.MODERATION_LLM_PER_DAY ?? 25),
+    askPerDay: Number(env.ASK_LLM_PER_DAY ?? 35),
     moderationPerMinute: Number(env.MODERATION_LLM_PER_MIN ?? 60), // AI moderation calls per minute
     askPerMinute: Number(env.ASK_LLM_PER_MIN ?? 30), // AI Ask calls per minute (all fans together)
     // Any OpenAI-compatible provider. Without an API key the app runs on its non-AI fallbacks.
@@ -38,8 +44,8 @@ export function loadConfig(env = process.env) {
       ? {
           baseUrl: env.LLM_BASE_URL ?? 'https://api.groq.com/openai/v1',
           apiKey: env.LLM_API_KEY,
-          fastModel: env.LLM_MODEL_FAST ?? 'llama-3.1-8b-instant',
-          smartModel: env.LLM_MODEL_SMART ?? 'llama-3.3-70b-versatile',
+          fastModel: env.LLM_MODEL_FAST ?? 'qwen/qwen3.8-27b',
+          smartModel: env.LLM_MODEL_SMART ?? 'qwen/qwen3.8-27b',
         }
       : null,
   };

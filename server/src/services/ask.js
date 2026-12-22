@@ -11,7 +11,7 @@ import { TEAMS } from '../sim/teams.js';
 import { buildFacts } from './facts.js';
 import { numbersIn, ungroundedNumbers } from './grounding.js';
 import { plural } from './text.js';
-import { createSlidingWindowLimiter } from '../ratelimit.js';
+import { createBudget } from '../ratelimit.js';
 
 // Untrusted text never reaches the model raw.
 const sanitizeQuestion = (q) =>
@@ -236,15 +236,15 @@ export function validateAiAnswer(reply, facts) {
 
 // `perMinute` and `maxConcurrent` are a shared budget across ALL fans: a question flood cannot drain
 // the provider's free tier. When it is spent, fans still get the direct answers and the refusal.
-export function createAsker({ pool, llm = null, model, perMinute = 30, maxConcurrent = 4, log = console, now = Date.now }) {
+export function createAsker({ pool, llm = null, model, perMinute = 30, perDay = 30, maxConcurrent = 4, log = console, now = Date.now }) {
   const cache = new Map(); // `${matchId}|${seq}|${question}` -> result; cleared when a new ball arrives
   const cacheSeq = new Map();
-  const budget = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
+  const budget = createBudget({ perMinute, perDay, now });
   let inFlight = 0;
 
   async function viaAi(question, facts) {
     if (!llm) return { answer: UNAVAILABLE, source: 'fallback' };
-    if (inFlight >= maxConcurrent || !budget.hit('ai').allowed) {
+    if (inFlight >= maxConcurrent || !budget.take()) {
       log.warn?.('ask: AI budget spent, answering with the refusal');
       return { answer: UNAVAILABLE, source: 'fallback' };
     }

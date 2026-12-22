@@ -212,6 +212,21 @@ describe('AI moderation layer (with a fake AI)', () => {
   });
 });
 
+describe('AI moderation daily allowance', () => {
+  it('uses the AI until the daily allowance is spent, then relies on the word list alone', async () => {
+    let t = 0;
+    const calls = [];
+    const llm = { complete: async (a) => (calls.push(a), '{"allowed": true}') };
+    const moderator = createModerator({ llm, model: 'm', perDay: 2, perMinute: 100, log: quietLog, now: () => t });
+    for (let i = 0; i < 4; i++) assert.equal((await moderator.moderate(`hello ${i}`)).allowed, true);
+    assert.equal(calls.length, 2);
+    assert.equal((await moderator.moderate('you bitch')).allowed, false); // the word list still works
+    t = 86_400_001;
+    await moderator.moderate('a fresh day');
+    assert.equal(calls.length, 3);
+  });
+});
+
 describe('LLM client', () => {
   const fake = (response) => async (url, init) => {
     fake.last = { url, init, body: JSON.parse(init.body) };

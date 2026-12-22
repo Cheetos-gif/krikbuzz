@@ -54,7 +54,7 @@ for (const b of balls) {
   counts[source]++;
   if (samples.length < 6) samples.push(`- (${source}) ball ${b.seq}: ${text}`);
 }
-say(`- ${balls.length} balls: ${counts.ai} AI lines accepted, ${counts.template} template lines (AI missing, down, or its line was rejected by the number check)`);
+say(`- ${balls.length} balls: ${counts.ai} AI lines accepted, ${counts.template} template lines (quiet balls are left to the template on purpose; the rest means the AI was down, over budget, or its line failed the number check)`);
 samples.forEach((s) => say(s));
 
 // ---- ask the match ----

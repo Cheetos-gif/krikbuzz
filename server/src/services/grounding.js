@@ -14,6 +14,8 @@ const WORD = new RegExp(`\\b(${Object.keys(WORDS).join('|')})\\b`, 'gi');
 // "one" is an ordinary English word ("one of the best"), so it only counts as a number next to a cricket noun.
 const ONE = /\bone\b(?=\s+(?:run|runs|wicket|wickets|ball|balls|over|overs|boundary|boundaries|four|six)\b)/gi;
 const DIGITS = /\d+(?:\.\d+)?/g;
+// A determiner or "one", then "four"/"six" as a noun: "hit a six", "just one four", "that six".
+const BOUNDARY_NOUN = /\b(?:a|an|the|one|another|that|this|each|every|no|any)\s+(?:four|six)\b(?!\s*(?:runs?|balls?|overs?|wickets?))/gi;
 
 // Every number mentioned in a text, digits or words ("12", "3.5", "six", "twenty-five").
 export function numbersIn(text) {
@@ -24,8 +26,11 @@ export function numbersIn(text) {
     return ' ';
   });
   for (const m of rest.matchAll(DIGITS)) found.push(parseFloat(m[0]));
+  for (const _ of rest.matchAll(ONE)) found.push(1); // counted before "one six" loses its "six"
+  // "a six" and "one four" name a boundary, not the number 6 or 4. The count in front ("one", "two")
+  // is still checked; only the noun is let through. "six runs" and "needs six" remain numbers.
+  rest = rest.replace(BOUNDARY_NOUN, ' ');
   for (const m of rest.matchAll(WORD)) found.push(WORDS[m[1].toLowerCase()]);
-  for (const _ of rest.matchAll(ONE)) found.push(1);
   return found;
 }
 

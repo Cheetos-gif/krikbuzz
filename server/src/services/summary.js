@@ -2,6 +2,7 @@
 // We compute the facts (top scorers, best bowler, biggest over, fall of wickets); the AI only phrases them,
 // and its text is dropped unless every number in it is in the facts. Without the AI a template writes it.
 import { bus } from '../bus.js';
+import { createBudget } from '../ratelimit.js';
 import { computeScorecard } from '../scorecard.js';
 import { TEAMS } from '../sim/teams.js';
 import { inningsBalls } from '../store.js';
@@ -82,8 +83,11 @@ function parseSummary(text, facts) {
   return { summary: v.summary.trim(), highlights: v.highlights.map((h) => h.trim()) };
 }
 
-export function createSummaries({ pool, llm = null, model, log = console }) {
+// perDay: the demo loops, so an innings ends every few minutes; without a daily cap the summaries
+// alone would use up a free tier. Past the cap the template writes the summary.
+export function createSummaries({ pool, llm = null, model, perDay = 10, perMinute = 5, log = console, now = Date.now }) {
   const running = new Set();
+  const budget = createBudget({ perMinute, perDay, now });
   let stopListening = null;
 
   // Writes the summary for one finished innings, once. Returns it, or null if it already exists.
@@ -107,7 +111,7 @@ export function createSummaries({ pool, llm = null, model, log = console }) {
       const facts = summaryFacts(balls, { oversPerSide: rows[0].overs, firstInnings });
 
       let result = null;
-      if (llm) {
+      if (llm && budget.take()) {
         try {
           const text = await llm.complete({
             model, system: SYSTEM, user: `FACTS:\n${JSON.stringify(facts)}`, maxTokens: 350, temperature: 0.3, timeoutMs: 10_000,

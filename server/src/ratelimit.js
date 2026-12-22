@@ -26,12 +26,37 @@ export function createSlidingWindowLimiter({ limit, windowMs, now = Date.now, sw
       hits.set(key, recent);
       return { allowed: true, retryAfterMs: 0 };
     },
+    // Would a hit be allowed right now? Looks without recording, so two limits can be checked together.
+    wouldAllow(key) {
+      const t = now();
+      return (hits.get(key) ?? []).filter((ts) => t - ts < windowMs).length < limit;
+    },
     sweep,
     get size() {
       return hits.size;
     },
     stop() {
       clearInterval(timer);
+    },
+  };
+}
+
+// A per-minute AND a per-day cap on one resource. Free AI tiers allow only ~100 requests a day per
+// model, so the daily cap is the one that really protects us; the minute cap stops a burst.
+// take() spends from both or from neither, so a refused call never uses up allowance.
+export function createBudget({ perMinute, perDay, now = Date.now }) {
+  const minute = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
+  const day = createSlidingWindowLimiter({ limit: perDay, windowMs: 86_400_000, now });
+  return {
+    take() {
+      if (!minute.wouldAllow('ai') || !day.wouldAllow('ai')) return false;
+      minute.hit('ai');
+      day.hit('ai');
+      return true;
+    },
+    stop() {
+      minute.stop();
+      day.stop();
     },
   };
 }

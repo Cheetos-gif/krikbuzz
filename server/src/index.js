@@ -25,16 +25,16 @@ await ensureMatch(pool, { id: 'demo', overs });
 
 const llm = config.llm && createLlm(config.llm);
 if (!llm) console.warn('LLM_API_KEY not set: commentary, moderation, Ask and summaries use their non-AI fallbacks');
-const moderator = createModerator({ llm, model: config.llm?.fastModel, perMinute: config.moderationPerMinute });
-const asker = createAsker({ pool, llm, model: config.llm?.smartModel, perMinute: config.askPerMinute });
+const moderator = createModerator({ llm, model: config.llm?.fastModel, perMinute: config.moderationPerMinute, perDay: config.moderationPerDay });
+const asker = createAsker({ pool, llm, model: config.llm?.smartModel, perMinute: config.askPerMinute, perDay: config.askPerDay });
 
 const server = http.createServer(createApp({ pool, config, moderator, asker }));
 // The hub starts listening for balls first, so every ball is pushed before commentary or summaries start.
 const hub = createHub({ pool, server, maxPerIp: config.maxWsPerIp });
 const commentary = createCommentary({
-  pool, llm, model: config.llm?.fastModel, hasFans: (matchId) => hub.fanCount(matchId) > 0, perMinute: config.commentaryPerMinute,
+  pool, llm, model: config.llm?.fastModel, hasFans: (matchId) => hub.fanCount(matchId) > 0, perMinute: config.commentaryPerMinute, perDay: config.commentaryPerDay,
 });
-const summaries = createSummaries({ pool, llm, model: config.llm?.smartModel });
+const summaries = createSummaries({ pool, llm, model: config.llm?.smartModel, perDay: config.summaryPerDay });
 commentary.start();
 summaries.start();
 

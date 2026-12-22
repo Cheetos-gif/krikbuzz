@@ -2,7 +2,7 @@
 //  1. a word list: instant, free, catches obvious abuse, and keeps working if the AI is down
 //  2. an AI classifier (optional): catches what a word list cannot (harassment, threats, hate in plain words)
 // The AI layer fails OPEN: if it is slow, down or answers nonsense, the word-list verdict stands.
-import { createSlidingWindowLimiter } from '../ratelimit.js';
+import { createBudget } from '../ratelimit.js';
 
 // Untrusted text never reaches the model raw: control characters go, both tag forms go, and it is
 // cut to the chat length limit so a long message cannot crowd out the instructions.
@@ -63,8 +63,8 @@ function parseVerdict(text) {
 
 // `perMinute` and `maxConcurrent` are a shared budget across ALL fans, so a chat flood cannot drain
 // the provider's free tier (which would silently disable this layer for everyone).
-export function createModerator({ llm = null, model, perMinute = 60, maxConcurrent = 4, log = console, now = Date.now } = {}) {
-  const budget = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
+export function createModerator({ llm = null, model, perMinute = 60, perDay = 25, maxConcurrent = 4, log = console, now = Date.now } = {}) {
+  const budget = createBudget({ perMinute, perDay, now });
   let inFlight = 0;
 
   return {
@@ -75,7 +75,7 @@ export function createModerator({ llm = null, model, perMinute = 60, maxConcurre
       const listed = wordListVerdict(text);
       if (!listed.allowed) return { ...listed, source: 'wordlist' };
       if (!llm) return { allowed: true, source: 'wordlist' };
-      if (inFlight >= maxConcurrent || !budget.hit('ai').allowed) {
+      if (inFlight >= maxConcurrent || !budget.take()) {
         log.warn?.('moderation: AI budget spent, falling back to the word list');
         return { allowed: true, source: 'wordlist' };
       }

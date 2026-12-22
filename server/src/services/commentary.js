@@ -5,7 +5,7 @@
 //    so every ball still gets one.
 import { bus } from '../bus.js';
 import { formatOvers } from '../scorecard.js';
-import { createSlidingWindowLimiter } from '../ratelimit.js';
+import { createBudget } from '../ratelimit.js';
 import { TEAMS } from '../sim/teams.js';
 import { isGrounded } from './grounding.js';
 
@@ -84,24 +84,30 @@ function usableLine(text, facts) {
   return isGrounded(line, facts) ? line : null;
 }
 
+// Only wickets, fours and sixes are worth an AI call; a dot ball reads fine from the template.
+const isNotable = (ball) => ball.wicket || ball.batRuns >= 4;
+
 export function createCommentary({
   pool,
   llm = null,
   model,
   hasFans = () => true,
-  perMinute = 20, // AI calls per minute; keeps us inside a free tier
+  perMinute = 20, // AI calls per minute; a burst guard
+  perDay = 25, // AI calls per day; the free tier allows ~100 per model, shared with other features
+  notableOnly = true, // spend the AI on wickets and boundaries; the template covers quiet balls
   maxConcurrent = 3, // AI calls in flight; past this, extra balls use the template at once
   timeoutMs = 4000,
   log = console,
   now = Date.now,
 }) {
-  const budget = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
+  const budget = createBudget({ perMinute, perDay, now });
+  const isWorthTheAi = (ball) => !notableOnly || isNotable(ball);
   let inFlight = 0;
   let stopListening = null;
 
   async function lineFor(ball) {
     const facts = ballFacts(ball);
-    if (llm && hasFans(ball.matchId) && inFlight < maxConcurrent && budget.hit('ai').allowed) {
+    if (llm && isWorthTheAi(ball) && hasFans(ball.matchId) && inFlight < maxConcurrent && budget.take()) {
       inFlight++;
       try {
         const text = await llm.complete({

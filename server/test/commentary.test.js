@@ -31,7 +31,7 @@ function captureMessages() {
   bus.on('message', on);
   return { seen, stop: () => bus.off('message', on) };
 }
-const makeService = (opts = {}) => createCommentary({ pool, model: 'fast', log: quietLog, ...opts });
+const makeService = (opts = {}) => createCommentary({ pool, model: 'fast', log: quietLog, notableOnly: false, perDay: 1000, ...opts });
 
 describe('template fallback', () => {
   it('writes a single, non-empty line for every kind of ball, using only numbers from that ball', () => {
@@ -113,6 +113,27 @@ describe('commentary service', () => {
     assert.deepEqual(sources, ['ai', 'ai', 'template', 'template']);
     assert.equal(calls.length, 2);
     t = 61_000; // a minute later the budget is back
+    assert.equal((await service.handleBall(await bowlBall(pool, 'demo', DOT))).source, 'ai');
+  });
+
+  it('spends the AI only on wickets and boundaries, and leaves quiet balls to the template', async () => {
+    const calls = [];
+    const service = makeService({ llm: llmSaying('Magnificent strike!', calls), notableOnly: true });
+    const sources = [];
+    for (const rng of [DOT, () => 0.5, () => 0.75, () => 0.84]) sources.push((await service.handleBall(await bowlBall(pool, 'demo', rng))).source);
+    assert.deepEqual(sources, ['template', 'template', 'ai', 'ai']); // dot, single, four, six
+    assert.equal(calls.length, 2);
+  });
+
+  it('stops using the AI for the rest of the day once the daily allowance is spent, then recovers', async () => {
+    let t = 0;
+    const calls = [];
+    const service = makeService({ llm: llmSaying('Good length, defended.', calls), perDay: 2, perMinute: 100, notableOnly: false, now: () => t });
+    const sources = [];
+    for (let i = 0; i < 4; i++) sources.push((await service.handleBall(await bowlBall(pool, 'demo', DOT))).source);
+    assert.deepEqual(sources, ['ai', 'ai', 'template', 'template']);
+    assert.equal(calls.length, 2);
+    t = 86_400_001; // a day later
     assert.equal((await service.handleBall(await bowlBall(pool, 'demo', DOT))).source, 'ai');
   });
 

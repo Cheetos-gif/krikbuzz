@@ -24,6 +24,24 @@ describe('numbersIn', () => {
   });
 });
 
+describe('cricket vocabulary is not a statistic', () => {
+  it('lets "a six" and "a four" through as boundary nouns, but still checks the count and real numbers', () => {
+    assert.deepEqual(numbersIn('He hit a six off the last ball'), []);
+    assert.deepEqual(numbersIn('including one six and another four'), [1]); // the count "one" is still checked
+    assert.deepEqual(numbersIn('Aarav smashed that six'), []);
+    assert.deepEqual(numbersIn('They need six runs from two balls'), [6, 2]);
+    assert.deepEqual(numbersIn('He hit six sixes'), [6]);
+    assert.deepEqual(numbersIn('The score is four for none'), [4]);
+  });
+
+  it('still rejects an invented count of boundaries', () => {
+    const facts = { sixes: 1, fours: 0 };
+    assert.equal(isGrounded('including one six', facts), true);
+    assert.equal(isGrounded('including two sixes', facts), false); // 2 is not in the data
+    assert.equal(isGrounded('they need six runs', facts), false);
+  });
+});
+
 describe('grounding check', () => {
   const facts = { score: '45/3', overs: '7.2', topScorer: { name: 'Aarav Sharma', runs: 31 } };
 
