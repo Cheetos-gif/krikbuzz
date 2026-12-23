@@ -30,7 +30,8 @@ It is kept the same on every upgrade, so users stay logged in.
 {{- end }}
 {{- if and .Values.postgres.enabled (not .Values.postgres.auth.existingSecret) (not .Values.postgres.auth.password) }}
 
-THE BUNDLED DATABASE PASSWORD WAS GENERATED FOR YOU. Read it with:
+THE BUNDLED DATABASE PASSWORD WAS GENERATED FOR YOU. SAVE IT NOW if you may ever uninstall and reinstall:
+(helm uninstall deletes this password but keeps the data, and a reinstall then cannot log in.) Read it with:
   kubectl -n {{ .Release.Namespace }} get secret {{ include "krikbuzz.postgresName" . }} -o jsonpath='{.data.{{ .Values.postgres.auth.secretKey }}}' | base64 -d; echo
 {{- end }}
 
@@ -39,6 +40,6 @@ runs exactly 1 server pod and replaces it with "Recreate" on upgrades (a few sec
 Setting server.replicaCount above 1 is refused until Redis support exists.
 {{- if .Values.postgres.enabled }}
 
-The database disk is NOT deleted by `helm uninstall`. To wipe the data too:
+The database disk is NOT deleted by `helm uninstall`. To start clean after uninstalling, wipe the data too:
   kubectl -n {{ .Release.Namespace }} delete pvc -l app.kubernetes.io/instance={{ .Release.Name }}
 {{- end }}

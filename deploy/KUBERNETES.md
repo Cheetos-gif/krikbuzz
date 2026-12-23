@@ -205,9 +205,35 @@ kubectl -n krikbuzz delete pvc -l app.kubernetes.io/instance=krikbuzz   # also w
 - Changing a ConfigMap value (or a Secret value given through Helm) restarts the server pod by itself.
 - Upgrades restart the server with `Recreate`, so there is a short gap. The demo match carries on from where
   the database says it was: it is stored in Postgres, not in the pod.
-- The database disk survives `helm uninstall`. If you reinstall **without** deleting it, the old data is
-  reused but a new random password would not match it. Either delete the disk (above), or pass the old
-  password: `--set postgres.auth.password=...`.
+
+### Uninstalling, and what happens to the data
+
+`helm uninstall` removes everything **except the database disk**, which Kubernetes keeps on purpose so a
+mistake does not destroy your data. The chart also deletes its **Secrets**, including the database password.
+That combination has one trap, which was found by testing it: **the disk still holds a database created with
+the old password, but a fresh install generates a new random one**, so the server cannot log in. It shows up as
+`database: not reachable yet (28P01)` in the server log (`28P01` is Postgres' code for a wrong password).
+
+Choose one of these **before** you uninstall:
+
+| You want | Do this |
+| --- | --- |
+| **A clean start** (throw the data away) | `helm uninstall krikbuzz -n krikbuzz` then `kubectl -n krikbuzz delete pvc data-krikbuzz-postgres-0`. The next install starts a new, empty database. |
+| **To keep the data** and reinstall later | **Save the password first:** `kubectl -n krikbuzz get secret krikbuzz-postgres -o jsonpath='{.data.postgres-password}' \| base64 -d`. After reinstalling, pass it back: `--set postgres.auth.password=THE_PASSWORD`. |
+| **To avoid ever worrying about it** | Choose the password yourself on the very first install (`--set postgres.auth.password=...`, letters, digits and `. _ ~ -` only) or keep it in a Secret of your own (`postgres.auth.existingSecret`). Then reinstalling "just works". |
+
+If you already uninstalled and lost a generated password, the data cannot be recovered through the chart:
+delete the disk (first row) and start clean.
+
+### When the database goes away
+
+The server keeps running if Postgres restarts or disappears for a while. It logs the lost connection, gives
+up on each query after at most 15 seconds, and **carries on by itself when the database returns**, from the
+same ball. It does **not** need a restart. In a test, with the database completely down for 83 seconds there
+were no restarts and no lost or repeated balls. Resuming can take up to about half a minute after Postgres is
+back, because the cluster's DNS remembers "no such host" for a short time. The health endpoint
+(`/api/health`) deliberately does not touch the database, so Kubernetes does not restart a healthy server just
+because its database is briefly away.
 
 ## Plain manifests (no Helm)
 
