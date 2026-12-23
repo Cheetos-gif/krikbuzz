@@ -4,10 +4,14 @@
 **CD** (continuous delivery) = a change that passes is automatically packaged, published and, if you want,
 deployed. Everything lives in one file: `.github/workflows/ci-cd.yml` (the workflow is called **CI/CD**).
 
-> **Known limitation.** This pipeline has been checked locally (`actionlint`, the lint/compose/Helm/kubeconform
-> commands, the image smoke tests run by hand) but has **not run on GitHub yet**. The account's Actions are
-> currently blocked by a billing problem: jobs fail with "recent account payments have failed". Until that is
-> fixed, nothing here is proven on GitHub itself. Expect to fix small things on the first real run.
+> **Status (23 Dec 2026).** The whole pipeline has run successfully on GitHub for `main`, including the publish
+> stage: both images and the Helm chart were pushed to `ghcr.io/cheetos-gif/`, with build provenance attached,
+> and are readable without logging in. **Not yet exercised on GitHub:** the two deploy jobs (they are switched
+> off until you set the variables below) and a `v*` release tag.
+>
+> Early runs also showed the vulnerability gate doing its job: it failed the build on high-severity findings
+> inside the `npm` tool bundled in the base Node image. The fix was to remove npm from the runtime image
+> (the server never runs it) and apply Alpine's security patches.
 
 ## The stages
 
@@ -105,7 +109,9 @@ Open the repository, then **Settings**.
 
 - **Actions > General > Workflow permissions**: either setting works. The workflow asks for exactly the
   permissions it needs, job by job.
-- **Billing**: Actions must be allowed to run (see the Known limitation at the top).
+- **Cost**: the repository is public, so GitHub Actions minutes are free. (On a private repository Actions
+  uses your account's included minutes, and a failed payment makes every job fail before it starts with
+  "recent account payments have failed".)
 
 ### 2. Secrets (Settings > Secrets and variables > Actions > Secrets)
 

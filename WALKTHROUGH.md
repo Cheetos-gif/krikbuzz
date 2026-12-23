@@ -617,3 +617,32 @@ a real trap, so the deploy stack now has its own name, `krikbuzz-stack`.
 4. What does the "build" stage prove that the "test" stage does not?
 5. Two Compose files in the same folder name caused one to take over the other's database container. What
    decides whether Compose treats two containers as the same one?
+
+### Addendum: the first real run on GitHub (23 Dec)
+
+Making the repository public removed the billing block, so the pipeline finally ran on GitHub's own machines. The
+result is worth telling in the walkthrough, because the failure was useful.
+
+- **Stages 1 and 2 passed first time:** lint, Helm and Kubernetes schema checks, the leaked-secret scan of the
+  whole history, dependency audits, and the full server and website test suites (server tests against a real
+  Postgres).
+- **Stage 3 failed, correctly.** The smoke tests passed (the server answered exactly `{"status":"ok"}` and bowled a
+  real ball; the website showed its configured URL), but the vulnerability scanner found 3 HIGH findings in an
+  Alpine package and 36 in the **npm tool that ships inside the Node base image**. They were not in our
+  dependencies (those audit clean) and the server never runs npm. The fix was to **delete npm from the runtime
+  image** and apply Alpine's security patches. That is better hardening, not a workaround.
+- **After the fix every stage passed and publish ran.** The two images and the Helm chart are on `ghcr.io`,
+  readable by anyone, tagged `latest`, `main` and `sha-<commit>`. I pulled the published chart straight from the
+  registry, linted it, and checked that its images resolve to the exact tags the run pushed.
+- **Dependabot**, switched on by the new config, immediately opened nine pull requests for major-version jumps
+  (Express 5, Vite 8, Node 26...). One failed with an npm peer-dependency conflict, which is exactly what CI
+  is for. I told it to ignore major versions; it closed eight by itself.
+- **Branch protection** is now on `main`: no force-pushes, no deletion, and the single `pipeline-ok` check is
+  required for pull requests. Admins can still push directly, which is what a solo project needs.
+
+#### More practice questions
+
+6. The scanner failed the build for vulnerabilities in npm, a program our server never runs. Why is deleting
+   it from the image the right fix and not ignoring the finding?
+7. Why does the pipeline require one check called `pipeline-ok` instead of listing every job?
+8. What does it prove that I pulled the Helm chart back from the registry and checked its image tags?
