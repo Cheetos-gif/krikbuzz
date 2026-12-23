@@ -11,6 +11,7 @@
 // Options: --ws wss://host/ws   --match demo   --limit-ms 1000   --reconnect 10   --offline-seconds 8
 //          --insecure (accept a self-signed certificate)   --out ../docs/evidence/load-test.md
 import { writeFileSync } from 'node:fs';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
 import WebSocket from 'ws';
 
@@ -60,7 +61,7 @@ async function clockOffset() {
 
 function openFan(sinceSeq = null) {
   const url = `${WS}?matchId=${o.match}${sinceSeq === null ? '' : `&since=${sinceSeq}`}`;
-  const fan = { got: new Map(), openedAt: null, dupes: 0, ws: null, closed: false };
+  const fan = { got: new Map(), openedAt: null, dupes: 0, ws: null, closed: false, closeCode: null, closedByUs: false };
   fan.ws = new WebSocket(url);
   fan.ready = new Promise((resolve) => {
     fan.ws.once('open', () => {
@@ -75,7 +76,10 @@ function openFan(sinceSeq = null) {
     if (fan.got.has(m.seq)) fan.dupes += 1;
     else fan.got.set(m.seq, { at: Date.now(), createdAt: Date.parse(m.createdAt) });
   });
-  fan.ws.on('close', () => (fan.closed = true));
+  fan.ws.on('close', (code) => {
+    fan.closed = true;
+    fan.closeCode = code;
+  });
   return fan;
 }
 
@@ -98,6 +102,10 @@ async function main() {
   say(`- Clock offset to the server: ${clock.offset.toFixed(1)} ms (round trip ${clock.rtt} ms, so about ±${(clock.rtt / 2).toFixed(1)} ms)`);
 
   // ---- Phase 1 -------------------------------------------------------------------------------------
+  // This one process opens every socket and times every message. If ITS event loop is busy, it reads
+  // messages late and the latency it reports is partly its own fault, so we measure that lag and print it.
+  const loopLag = monitorEventLoopDelay({ resolution: 10 });
+  loopLag.enable();
   const t0 = Date.now();
   const fans = Array.from({ length: N }, () => openFan());
   const opened = (await Promise.all(fans.map((f) => f.ready))).filter(Boolean).length;
@@ -136,6 +144,9 @@ async function main() {
     return s.some((v, i) => i && v !== s[i - 1] + 1);
   }).length;
   const slow = latencies.filter((l) => l > LIMIT).length;
+  loopLag.disable();
+  const droppedEarly = fans.filter((f) => f.closed);
+  const codes = [...new Set(droppedEarly.map((f) => f.closeCode))].join(', ');
 
   say(`- Balls measured: ${complete.length} (each sent to ${opened} fans = ${latencies.length} deliveries)`);
   say(`- Fans that missed a ball they should have had: **${missing}** deliveries missing`);
@@ -143,6 +154,8 @@ async function main() {
   say(`- Saved-to-received latency: p50 ${pct(latencies, 50).toFixed(0)} ms, p95 ${pct(latencies, 95).toFixed(0)} ms, p99 ${pct(latencies, 99).toFixed(0)} ms, max ${latencies.at(-1)?.toFixed(0)} ms`);
   say(`- Deliveries over ${LIMIT} ms: **${slow}**`);
   say(`- Spread across fans for the same ball (first to last): median ${pct(spreads, 50)} ms, max ${spreads.at(-1)} ms`);
+  say(`- Fans the server disconnected before the end of phase 1: **${droppedEarly.length}**${droppedEarly.length ? ` (close codes: ${codes})` : ''}`);
+  say(`- The test program's own event-loop delay: p50 ${(loopLag.percentile(50) / 1e6).toFixed(0)} ms, p99 ${(loopLag.percentile(99) / 1e6).toFixed(0)} ms, max ${(loopLag.max / 1e6).toFixed(0)} ms. If this is large, the latencies above include the TEST machine's own lag, not only the server's.`);
 
   // ---- Phase 2 -------------------------------------------------------------------------------------
   say();
@@ -184,7 +197,7 @@ async function main() {
   fans.forEach((f) => f.ws.close());
   back.forEach((f) => f.ws.close());
 
-  const pass = opened === N && missing === 0 && dupes === 0 && gaps === 0 && slow === 0 && wrong === 0 && stayerGaps === 0 && complete.length >= 3;
+  const pass = opened === N && droppedEarly.length === 0 && missing === 0 && dupes === 0 && gaps === 0 && slow === 0 && wrong === 0 && stayerGaps === 0 && complete.length >= 3;
   say();
   say(pass ? '**Result: PASS**' : '**Result: FAIL**');
   return pass;
