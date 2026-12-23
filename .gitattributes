@@ -1,0 +1,10 @@
+# Keep these as LF on every machine. A shell script or Dockerfile with Windows line endings
+# ("#!/bin/sh\r") fails inside a Linux container.
+* text=auto
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.tpl text eol=lf
+*.conf text eol=lf
+*.png binary
