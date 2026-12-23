@@ -23,3 +23,10 @@ npm test                      # unit + API tests (uses TEST_DATABASE_URL)
 - `server/src/db/schema.sql` Postgres tables
 - `web/` React site (Vite). `cd web && npm install && npm run dev`; tests with `npm test`. Deployed on Vercel; see `web/.env.example` for the backend URLs
 - `deploy/` and `docs/DEPLOY.md` the backend on a VM: Docker, Postgres and Caddy (HTTPS/WSS)
+
+## Packaging and delivery
+
+- Docker images: `server/Dockerfile`, `web/Dockerfile`. Published to `ghcr.io/cheetos-gif/krikbuzz-server` and `krikbuzz-web`.
+- One machine: `deploy/docker-compose.yml` (Postgres, app, Caddy for HTTPS; optional website). See [docs/DEPLOY.md](docs/DEPLOY.md).
+- Kubernetes: Helm chart in `deploy/helm/krikbuzz` and plain manifests in `deploy/k8s`. See [deploy/KUBERNETES.md](deploy/KUBERNETES.md).
+- CI/CD: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml), explained in [docs/CICD.md](docs/CICD.md).

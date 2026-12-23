@@ -519,3 +519,101 @@ the actual "Add to Home Screen" prompt, which cannot appear in a headless browse
    that, and what is the rule that prevents it?
 5. The "back online" listener was added after the first successful load. Why did that break the case it
    was meant for?
+
+## Delivery day (Wed 23 Dec): images, Compose, Kubernetes and the CI/CD pipeline
+
+You asked for the whole delivery chain. Here is what exists, why it is shaped this way, and what is **not**
+proven yet.
+
+### The two images
+
+- **`krikbuzz-server`** (249 MB): the backend on Node 22 Alpine. It runs as the unprivileged `node` user,
+  starts through **tini** (a tiny init program, so `docker stop` and Kubernetes rolling updates shut it down
+  cleanly), has a built-in health check, and works with a **read-only file system** because it writes nothing.
+  Only the production dependencies are copied in, in a separate build stage.
+- **`krikbuzz-web`** (74 MB): the built website served by nginx, also non-root (user 101, port 8080).
+
+### One website image for every environment
+
+A Vite site normally has its backend address **baked in at build time**, so a different server means a
+rebuild. That does not suit Kubernetes. So the page loads a tiny `/config.js` before the app, and when the
+container starts, a script writes that file from the `API_URL` and `WS_URL` environment variables. The same
+image can then point at any backend. The client picks its address in this order: `/config.js`, then the
+build-time `VITE_*` variables (Vercel), then "same host as the page". I tested that a hostile value cannot
+escape the script: a quote and `</script>` in `API_URL` come out as `\"` and `\u003c/script>`.
+
+### Three ways to run it
+
+1. **Docker Compose on one machine** (`deploy/docker-compose.yml`): Postgres, the app and **Caddy** (HTTPS).
+   It pulls images by tag (`KRIKBUZZ_TAG`: `latest`, `sha-1a2b3c4` or `v1.0.0`) and can build locally instead.
+   An optional `web` profile serves the website from the same hostname, so there is no CORS at all.
+2. **Helm chart** (`deploy/helm/krikbuzz`): bundled or external Postgres, secrets that are generated once and
+   **stay the same across upgrades** (so an upgrade does not log everyone out), an ingress with long
+   WebSocket timeouts, optional NetworkPolicy, a `helm test` health check, and a schema that rejects bad values.
+3. **Plain manifests with kustomize** (`deploy/k8s`) for people who do not use Helm.
+
+### The rule that shapes everything: exactly ONE server
+
+Today the match simulator runs **inside** the server process. Two copies would each bowl a ball, so the demo
+match would run at double speed. So the Deployment has one replica and `strategy: Recreate` (stop the old pod
+**before** starting the new one; the default rolling update would briefly run two). The chart **refuses to
+render** with `replicaCount: 2`, and CI checks that it still refuses. This is the Kubernetes version of the
+"what breaks first at 100,000 fans" answer: the fix is Redis plus a leader lock, which is not built yet.
+
+### The pipeline (`.github/workflows/ci-cd.yml`)
+
+```
+checks ──► test ──► build ──► publish ──► deploy (optional)
+```
+
+1. **checks**: lint the workflows, the Dockerfiles and the compose files; validate the Helm chart and manifests
+   against the real Kubernetes API schemas; scan the whole git history for leaked secrets; audit dependencies.
+2. **test**: server tests against a real Postgres, website tests and build.
+3. **build**: build both images, **start them and prove they work** (the server must return exactly
+   `{"status":"ok"}` and a real ball; the website must show the configured URL), then scan for known
+   vulnerabilities.
+4. **publish**: only from `main` or a `v*` tag, never from a pull request, and only this job may write. It pushes
+   the images and the Helm chart to GHCR with a build record and a software bill of materials attached.
+5. **deploy**: switched off unless you set a repository variable, so the pipeline works with no secrets.
+
+A failure in an early stage stops the later ones. The last job, `pipeline-ok`, is the single name to require
+in branch protection.
+
+### What I verified, and what I could not
+
+Verified here: `actionlint` is clean; all 11 pinned action versions exist on GitHub; both images build and run
+hardened; the full stack (Postgres, server, website, Caddy) ran as an isolated project and a real Chrome loaded
+the site over HTTPS with **no console errors** and a strict Content-Security-Policy; the chart renders and
+passes `kubeconform` in 4 scenarios plus the plain manifests; `replicaCount=2` is refused.
+
+**Not verified:**
+
+- **Nothing ran on GitHub.** The account's Actions are blocked by a billing problem, so the pipeline,
+  the GHCR push, the attestations and the deploy jobs are unproven until that is fixed.
+- **The chart has never been installed into a real cluster.** I tried; see the next section.
+- **Trivy** (the vulnerability scanner) could not download its database, so I do not know yet whether the images
+  pass the HIGH/CRITICAL gate. The first CI run will tell us.
+
+### A problem I hit, and what it taught
+
+Docker kept dying. The cause was not a bug in our files: the **C: drive has about 2 GB free** and Docker
+Desktop keeps a 14.5 GB disk image there. I stopped before installing a kind cluster (about 1 GB more) rather
+than risk filling the system drive. The fix is yours to make: free space on C:, or move Docker's disk image to
+G: (Docker Desktop, Settings, Resources, Advanced, "Disk image location").
+
+Earlier I also ran the deploy compose file on this machine and it **took over your local dev database
+container**, because both files used the project name `krikbuzz`. Compose treats the same project name and
+service name as the same container. Nothing was lost (the data lives in a volume, and I restored it), but it is
+a real trap, so the deploy stack now has its own name, `krikbuzz-stack`.
+
+### Practice questions (Delivery day)
+
+1. Why does the Kubernetes Deployment use `strategy: Recreate` with one replica, and what would the default
+   rolling update do to the demo match?
+2. The website image reads `API_URL` when the container starts instead of at build time. What does that
+   allow, and why does it matter for Kubernetes more than for Vercel?
+3. In the pipeline, why can only the `publish` job write to the registry, and why does it never run on a pull
+   request?
+4. What does the "build" stage prove that the "test" stage does not?
+5. Two Compose files in the same folder name caused one to take over the other's database container. What
+   decides whether Compose treats two containers as the same one?

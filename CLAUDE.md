@@ -24,6 +24,12 @@ a real-time cricket match centre with AI. Full brief: `docs/BRIEF.md`. Full plan
 - **Hosting (decided 22 Dec):** website on Vercel; backend + Postgres on a friend's VM in Docker, behind Caddy for
   HTTPS/WSS (a Vercel page cannot call `http://` or `ws://`). Cross-origin, so CORS is an allowlist (`CORS_ORIGINS`,
   wildcard for previews) and the client reads `VITE_API_URL` / `VITE_WS_URL`. `TRUST_PROXY=1`. See `docs/DEPLOY.md`.
+- **Packaging and delivery (decided 23 Dec):** two images (`krikbuzz-server`, `krikbuzz-web`) published to GHCR by one staged
+  GitHub Actions pipeline (checks, tests, build+smoke+scan, publish, optional deploy). Run it as Docker Compose on one
+  machine (`deploy/docker-compose.yml`, own project name `krikbuzz-stack`), or on Kubernetes (Helm chart `deploy/helm/krikbuzz`,
+  plain manifests `deploy/k8s`). The website image reads its backend URLs at start-up (`API_URL`, `WS_URL` -> `/config.js`).
+  **Exactly one server process may run the simulator** (Recreate strategy, replicas 1; the chart refuses more) until Redis exists.
+  Guides: `docs/CICD.md`, `docs/DEPLOY.md`, `deploy/KUBERNETES.md`.
 - **AI:** any OpenAI-compatible provider (Groq preferred; Gemini works too, only base URL, key and model names change). Small fast model for commentary and moderation, larger model
   for Ask and innings summaries. Groq's free tier is tight, so commentary needs a per-minute budget, only calls the
   AI while fans are watching, and falls back to a template line. Check the real limits on Chitrita's key.

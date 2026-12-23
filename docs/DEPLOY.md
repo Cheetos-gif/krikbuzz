@@ -62,11 +62,26 @@ Fill in at least:
 
 ## 3. Start it
 
+The CI/CD pipeline publishes ready-made images to GitHub Container Registry (see `CICD.md`), so the VM does
+not need to build anything:
+
 ```sh
-docker compose up -d --build
+docker compose pull        # download the images named by KRIKBUZZ_TAG in .env
+docker compose up -d
 docker compose ps          # postgres, app and caddy should all say "running" / "healthy"
 docker compose logs -f app # Ctrl-C to stop watching
 ```
+
+- The images are public once the repository is public. While it is private, log in first with a GitHub
+  personal access token that has the `read:packages` permission:
+  `echo TOKEN | docker login ghcr.io -u YOUR-GITHUB-NAME --password-stdin`.
+- **Before the first release exists there is nothing to pull.** Build on the VM instead:
+  `docker compose up -d --build`.
+- `KRIKBUZZ_TAG` in `.env` chooses the version: `latest` (newest main), `sha-1a2b3c4` (one exact commit, best for
+  repeatable deploys) or `v1.0.0` (a release).
+- To serve the **website from the same machine** as well (instead of Vercel), set
+  `CADDYFILE=Caddyfile.fullstack` in `.env` and start with `docker compose --profile web up -d`. One hostname
+  then serves both, so there is no CORS and no `VITE_*` setting to make.
 
 The first start takes a few minutes while images download and the database is created.
 
@@ -103,7 +118,8 @@ In the Vercel project settings, add these environment variables and redeploy:
 | --- | --- |
 | See what is running | `docker compose ps` |
 | Watch the app log | `docker compose logs -f app` |
-| Update to the latest code | `git pull && docker compose up -d --build` |
+| Update to a new version | set `KRIKBUZZ_TAG` in `.env`, then `docker compose pull && docker compose up -d` |
+| Update when building on the VM | `git pull && docker compose up -d --build` |
 | Restart | `docker compose restart app` |
 | Stop everything (data is kept) | `docker compose down` |
 | Wipe the database too | `docker compose down -v` (destroys all data) |
@@ -121,6 +137,11 @@ it stopped, because its state lives in the database.
 | Caddy log says it cannot get a certificate | Same as above, or the hostname does not resolve yet. `docker compose logs caddy` |
 | `app` keeps restarting | `docker compose logs app`. Usually `JWT_SECRET` is too short or `POSTGRES_PASSWORD` is empty. |
 | Signups return 429 | `TRUST_PROXY` is wrong. The compose file sets it to `1`; do not change it. |
+
+## Other ways to run it
+
+- **Kubernetes** (Helm chart or plain manifests): see `KUBERNETES.md` in the `deploy/` folder.
+- **Automatic deploys** from GitHub whenever `main` changes: see `CICD.md` in this folder.
 
 ## Running two backend copies later
 
