@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createPool, migrate } from './db/pool.js';
+import { createPool, migrate, waitForDatabase } from './db/pool.js';
 import { createHub } from './hub.js';
 import { createAsker } from './services/ask.js';
 import { createCommentary } from './services/commentary.js';
@@ -20,6 +20,7 @@ const intervalMs = Number(process.env.BALL_INTERVAL_MS ?? 2500);
 const runSimulator = (process.env.RUN_SIMULATOR ?? '1') !== '0';
 
 const pool = createPool(process.env.DATABASE_URL);
+await waitForDatabase(pool);
 await migrate(pool);
 await ensureMatch(pool, { id: 'demo', overs });
 

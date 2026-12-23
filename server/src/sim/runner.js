@@ -18,6 +18,7 @@ export async function bowlBall(pool, matchId, rng = Math.random, log = console) 
   const client = await pool.connect();
   let saved;
   let scored = 0;
+  let brokenConnection = false;
   try {
     await client.query('BEGIN');
     const { rows } = await client.query('SELECT * FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
@@ -48,10 +49,12 @@ export async function bowlBall(pool, matchId, rng = Math.random, log = console) 
     await client.query('COMMIT');
     saved = rowToBall(res.rows[0]);
   } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
+    // If even the ROLLBACK fails, the connection is broken (the database went away mid-ball). Handing it back
+    // to the pool would let the next ball reuse a dead connection, so it is destroyed instead.
+    brokenConnection = !(await client.query('ROLLBACK').then(() => true, () => false));
     throw err;
   } finally {
-    client.release();
+    client.release(brokenConnection || undefined);
   }
   // Announce only after the commit, so nobody ever hears about a ball that is not in the database.
   bus.emit('ball', saved);
