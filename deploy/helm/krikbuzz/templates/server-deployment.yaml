@@ -54,7 +54,9 @@ spec:
           args:
             - |
               echo "waiting for Postgres at {{ $dbHost }}:{{ include "krikbuzz.dbWaitPort" . }}"
-              until pg_isready -h "{{ $dbHost }}" -p "{{ include "krikbuzz.dbWaitPort" . }}" -t 2; do
+              # -U is required: this container runs as uid 1000, which has no entry in the postgres image's
+              # user list. Without -U the client cannot look up its own name and prints "no attempt" forever.
+              until pg_isready -U krikbuzz -h "{{ $dbHost }}" -p "{{ include "krikbuzz.dbWaitPort" . }}" -t 2; do
                 sleep 2
               done
           securityContext:
