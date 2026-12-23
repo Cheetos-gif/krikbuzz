@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build the site -----------------------------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -11,7 +11,7 @@ RUN npm run build
 
 # ---- serve it -----------------------------------------------------------------------------------
 # The "unprivileged" nginx runs as a non-root user and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 LABEL org.opencontainers.image.title="krikbuzz-web" \
       org.opencontainers.image.description="Krikbuzz Live website (static files served by nginx)" \
       org.opencontainers.image.source="https://github.com/Cheetos-gif/krikbuzz" \
