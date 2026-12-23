@@ -31,10 +31,13 @@ deployed. Everything lives in one file: `.github/workflows/ci-cd.yml` (the workf
  │  test-web        npm test + npm run build                                    │
  └───────────────────────────────────┬──────────────────────────────────────────┘
                                      ▼
- ┌─ 3 BUILD ────────────────────────────────────────────────────────────────────┐
- │  build both Docker images (nothing is pushed)                                │
- │  smoke-test them: start server + Postgres, call the API; start web           │
- │  Trivy vulnerability scan of both images                                     │
+ ┌─ 3 BUILD (two jobs in parallel) ──────────────────────────────────────────────┐
+ │  build           build both Docker images (nothing is pushed)                 │
+ │                  smoke-test them: start server + Postgres, call the API       │
+ │                  Trivy vulnerability scan of both images                      │
+ │  chart-install   create a real throwaway Kubernetes cluster (kind), install   │
+ │                  the Helm chart, run helm test, check non-root + read-only,   │
+ │                  take the database away for 25 s and check the match resumes  │
  └───────────────────────────────────┬──────────────────────────────────────────┘
                                      ▼  only for a push to main or a v* tag
  ┌─ 4 PUBLISH ──────────────────────────────────────────────────────────────────┐
@@ -63,6 +66,7 @@ stage 1 costs seconds, not a 10-minute image build.
 | docker compose config | A compose file that does not parse, or uses a `${VARIABLE}` that is never defined. Starts nothing. | 1 |
 | helm lint --strict | A broken chart: bad YAML, missing fields, warnings. | 1 |
 | helm template + kubeconform | The chart renders to manifests that the Kubernetes API would reject (wrong field names, wrong types). | 1 |
+| chart-install (real cluster) | A chart that renders fine but **does not work when installed**: pods that never become ready, an init container stuck forever, a server that crashes or freezes when its database restarts, a filesystem that is not really read-only. Found two real bugs in this project the first time it was run by hand. | 3 |
 | "chart refuses replicaCount > 1" | Someone weakened the guard that keeps the match simulator to one process. | 1 |
 | kustomize + kubeconform | Same as above for the plain manifests in `deploy/k8s`. | 1 |
 | gitleaks | A password, key or token committed to git, **including in old commits**. | 1 |

@@ -470,12 +470,129 @@ jobs:
           exit-code: "1"
 
   # =================================================================================================
+  # STAGE 3 (second job) - install the Helm chart into a REAL, throwaway Kubernetes cluster and use it.
+  # Templates can pass every static check and still not work: this job found a start-up deadlock
+  # (an init container that could not look up its own user name) and a server that crashed whenever
+  # its database restarted. It runs in parallel with "build" and publish waits for both.
+  # =================================================================================================
+  chart-install:
+    name: "3 Install the Helm chart in a real cluster"
+    needs: [test-server, test-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      # The same layer cache as the "build" job, so these builds are nearly instant.
+      - name: Build server image
+        uses: docker/build-push-action@v7
+        with:
+          context: server
+          push: false
+          load: true
+          tags: krikbuzz-server:ci
+          cache-from: type=gha,scope=server
+
+      - name: Build web image
+        uses: docker/build-push-action@v7
+        with:
+          context: web
+          push: false
+          load: true
+          tags: krikbuzz-web:ci
+          cache-from: type=gha,scope=web
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      # kind = "Kubernetes in Docker": a real cluster inside one container on this runner.
+      - name: Create a cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+
+      # The cluster cannot see this runner's Docker images, so copy them in. pullPolicy=Never below
+      # then makes sure the cluster uses exactly these and never pulls something else.
+      - name: Load the images into the cluster
+        run: kind load docker-image krikbuzz-server:ci krikbuzz-web:ci --name ci
+
+      - name: Install the chart (bundled Postgres, website on)
+        run: |
+          helm install krikbuzz deploy/helm/krikbuzz \
+            --set server.image.repository=krikbuzz-server --set server.image.tag=ci --set server.image.pullPolicy=Never \
+            --set web.enabled=true --set web.image.repository=krikbuzz-web --set web.image.tag=ci --set web.image.pullPolicy=Never \
+            --set server.config.BALL_INTERVAL_MS=1000 \
+            --wait --timeout 6m
+
+      - name: helm test
+        run: helm test krikbuzz --timeout 3m
+
+      - name: The server and the website work, and the match is being bowled
+        run: |
+          set -euo pipefail
+          kubectl port-forward svc/krikbuzz-server 3000:3000 >/tmp/pf-server.log 2>&1 &
+          kubectl port-forward svc/krikbuzz-web 8080:80 >/tmp/pf-web.log 2>&1 &
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/api/health -o health.json
+          [ "$(cat health.json)" = '{"status":"ok"}' ] || { echo "::error::/api/health returned: $(cat health.json)"; exit 1; }
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8080/healthz | grep -qx ok
+
+          last_seq() { curl --silent --max-time 4 http://127.0.0.1:3000/api/matches | jq -r '.matches[0].lastSeq'; }
+          a="$(last_seq)"; sleep 6; b="$(last_seq)"
+          echo "match position: $a -> $b"
+          [ "$b" -gt "$a" ] || { echo "::error::the match is not advancing ($a -> $b)"; exit 1; }
+
+      - name: The pods run as non-root with a read-only filesystem
+        run: |
+          set -euo pipefail
+          [ "$(kubectl exec deploy/krikbuzz-server -c server -- id -u)" = 1000 ]
+          [ "$(kubectl exec deploy/krikbuzz-web -- id -u)" = 101 ]
+          if kubectl exec deploy/krikbuzz-server -c server -- touch /app/should-fail 2>/dev/null; then
+            echo "::error::the server could write to its filesystem"; exit 1
+          fi
+
+      # The check that found the crash: take the database away completely, then bring it back.
+      # The server must stay up (no restart), and the match must carry on by itself afterwards.
+      - name: The match survives the database going away
+        run: |
+          set -euo pipefail
+          last_seq() { curl --silent --max-time 4 http://127.0.0.1:3000/api/matches | jq -r '.matches[0].lastSeq' || true; }
+          restarts() { kubectl get pod -l app.kubernetes.io/component=server -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}'; }
+          before="$(last_seq)"
+          kubectl scale statefulset krikbuzz-postgres --replicas=0
+          kubectl wait --for=delete pod/krikbuzz-postgres-0 --timeout=90s
+          sleep 25
+          curl --fail --silent --max-time 4 http://127.0.0.1:3000/api/health >/dev/null || { echo "::error::the server stopped answering while the database was away"; exit 1; }
+          kubectl scale statefulset krikbuzz-postgres --replicas=1
+          kubectl rollout status statefulset/krikbuzz-postgres --timeout=180s
+          resumed=""
+          for _ in $(seq 1 60); do
+            now="$(last_seq)"
+            if [[ "$now" =~ ^[0-9]+$ ]] && [ "$now" -gt "$before" ]; then resumed=yes; break; fi
+            sleep 3
+          done
+          echo "match position: $before -> ${now:-none}; server restarts: $(restarts)"
+          [ -n "$resumed" ] || { echo "::error::the match did not resume after the database came back"; exit 1; }
+          [ "$(restarts)" = 0 ] || { echo "::error::the server restarted instead of riding out the outage"; exit 1; }
+
+      - name: What the cluster says (only if something failed)
+        if: failure()
+        run: |
+          kubectl get pods,pvc,events -o wide || true
+          for p in $(kubectl get pods -o name); do echo "::group::$p"; kubectl describe "$p" | tail -40 || true; kubectl logs "$p" --all-containers --tail=60 || true; echo "::endgroup::"; done
+          cat /tmp/pf-server.log /tmp/pf-web.log 2>/dev/null || true
+
+  # =================================================================================================
   # STAGE 4 - publish. Push to ghcr.io. Runs only for a push to the default branch or a v* tag,
   # and only if stages 1-3 passed (needs: build). It is skipped on pull requests.
   # =================================================================================================
   publish:
     name: "4 Publish images and Helm chart"
-    needs: build
+    needs: [build, chart-install]
     if: >-
       github.event_name == 'push' &&
       (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
@@ -813,6 +930,7 @@ jobs:
       - test-server
       - test-web
       - build
+      - chart-install
       - publish
       - deploy-vm
       - deploy-k8s
