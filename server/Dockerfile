@@ -1,13 +1,13 @@
 # syntax=docker/dockerfile:1
 
 # ---- install production dependencies only -------------------------------------------------------
-FROM node:22-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- the image that runs ------------------------------------------------------------------------
-FROM node:22-alpine
+FROM node:26-alpine
 # tini is a tiny init process: it forwards SIGTERM to Node and reaps stray children, so "docker stop"
 # and Kubernetes rolling updates shut the server down cleanly instead of killing it after a timeout.
 RUN apk add --no-cache tini
