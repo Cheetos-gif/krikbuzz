@@ -12,6 +12,10 @@ RUN npm run build
 # ---- serve it -----------------------------------------------------------------------------------
 # The "unprivileged" nginx runs as a non-root user and listens on 8080.
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+# Apply security patches released after the base image was built, then drop back to the unprivileged user.
+USER root
+RUN apk upgrade --no-cache
+USER 101
 LABEL org.opencontainers.image.title="krikbuzz-web" \
       org.opencontainers.image.description="Krikbuzz Live website (static files served by nginx)" \
       org.opencontainers.image.source="https://github.com/Cheetos-gif/krikbuzz" \

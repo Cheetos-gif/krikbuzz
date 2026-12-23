@@ -5,3 +5,7 @@ ignored:
   # from its mirrors, so a pinned version makes the image fail to build a few months later for no
   # security benefit. The base image is already pinned to a major line and Trivy scans the result.
   - DL3018
+  # DL3017 discourages `apk upgrade` because it makes builds less repeatable. Here that is the point: the
+  # base image is a snapshot, and upgrading pulls security fixes published since (this is what clears
+  # the busybox finding from the vulnerability scanner). Trivy then scans the result.
+  - DL3017

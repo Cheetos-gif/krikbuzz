@@ -10,7 +10,13 @@ RUN npm ci --omit=dev && npm cache clean --force
 FROM node:22-alpine
 # tini is a tiny init process: it forwards SIGTERM to Node and reaps stray children, so "docker stop"
 # and Kubernetes rolling updates shut the server down cleanly instead of killing it after a timeout.
-RUN apk add --no-cache tini
+# "apk upgrade" pulls security patches released after the base image was built (the scanner flagged busybox).
+# npm, npx, corepack and yarn ship inside the Node image but the server never runs them: the dependencies are
+# already installed. Deleting them removes the many vulnerabilities that live inside the npm tool itself.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache tini \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 LABEL org.opencontainers.image.title="krikbuzz-server" \
       org.opencontainers.image.description="Krikbuzz Live backend: API, WebSocket hub and match simulator" \
       org.opencontainers.image.source="https://github.com/Cheetos-gif/krikbuzz" \
