@@ -5,7 +5,10 @@ export function loadConfig(env = process.env) {
   const secret = env.JWT_SECRET;
   if (!secret) throw new Error('JWT_SECRET is not set (see .env.example for how to generate one)');
   // A guessable signing key means anyone can mint a token for any user, including an admin.
-  if (env.NODE_ENV === 'production' && (secret.length < 32 || WEAK_SECRETS.has(secret.toLowerCase()))) {
+  // Also refuse anything that still looks like a sample value ("CHANGE-ME-...", "...placeholder..."): copying an
+  // example file without editing it must stop the server, not run it with a key that is public.
+  const looksLikeAnExample = /change-?me|placeholder|replace-?me|example|your-secret/i.test(secret);
+  if (env.NODE_ENV === 'production' && (secret.length < 32 || WEAK_SECRETS.has(secret.toLowerCase()) || looksLikeAnExample)) {
     throw new Error('JWT_SECRET is too weak: use at least 32 random characters (see .env.example)');
   }
 
