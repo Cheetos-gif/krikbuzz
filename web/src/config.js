@@ -8,12 +8,17 @@ const runtime = globalThis.window?.__KRIKBUZZ__ ?? {};
 
 export const MATCH_ID = 'demo';
 
-const apiBase = (runtime.apiUrl || env.VITE_API_URL || (env.DEV ? 'http://localhost:3000' : '')).replace(/\/+$/, '');
+// Addresses are pasted into dashboards by hand, and a stray space or line break comes along. Left in, a trailing
+// space becomes "%20" in every request ("https://host%20/api/...") and the whole app shows "Cannot connect".
+// An address that is only spaces counts as not set.
+const clean = (value) => (typeof value === 'string' ? value.trim() : '');
+
+const apiBase = (clean(runtime.apiUrl) || clean(env.VITE_API_URL) || (env.DEV ? 'http://localhost:3000' : '')).replace(/\/+$/, '');
 export const API_URL = apiBase;
 
 export const WS_URL =
-  runtime.wsUrl ||
-  env.VITE_WS_URL ||
+  clean(runtime.wsUrl) ||
+  clean(env.VITE_WS_URL) ||
   (apiBase
     ? `${apiBase.replace(/^http/, 'ws')}/ws`
     : `${globalThis.location?.protocol === 'https:' ? 'wss' : 'ws'}://${globalThis.location?.host}/ws`);

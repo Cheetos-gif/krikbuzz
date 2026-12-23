@@ -51,4 +51,19 @@ describe('where the backend is', () => {
     const c = await load({ runtime: undefined, env: { VITE_API_URL: 'https://api.example' } });
     expect(c.API_URL).toBe('https://api.example');
   });
+
+  it('ignores spaces and line breaks pasted around an address (a trailing space made every request go to "host%20")', async () => {
+    const fromBuild = await load({ runtime: {}, env: { VITE_API_URL: ' https://api.example \n', VITE_WS_URL: '\twss://api.example/ws ' } });
+    expect(fromBuild.API_URL).toBe('https://api.example');
+    expect(fromBuild.WS_URL).toBe('wss://api.example/ws');
+    const fromRuntime = await load({ runtime: { apiUrl: 'https://api.example/ ', wsUrl: ' wss://api.example/ws' } });
+    expect(fromRuntime.API_URL).toBe('https://api.example');
+    expect(fromRuntime.WS_URL).toBe('wss://api.example/ws');
+  });
+
+  it('treats an address that is only spaces as not set', async () => {
+    const c = await load({ runtime: {}, env: { VITE_API_URL: '   ', VITE_WS_URL: ' ' } });
+    expect(c.API_URL).toBe('');
+    expect(c.WS_URL).toBe(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  });
 });
