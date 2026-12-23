@@ -356,3 +356,84 @@ describe('hardening', () => {
     }
   });
 });
+
+describe('a crowd joining at once', () => {
+  it('delivers a ball saved between the connection opening and the hub finishing its lookup', async () => {
+    // A slow "what is the newest ball?" lookup stands in for a busy database. The old hub joined a fan to the
+    // broadcast list only AFTER that lookup, so a ball saved while it was slow never reached the fan.
+    await bowl(2);
+    const slowHeadPool = {
+      query: async (text, params) => {
+        if (/SELECT last_seq FROM matches/.test(text)) await new Promise((r) => setTimeout(r, 400));
+        return pool.query(text, params);
+      },
+    };
+    const slowServer = http.createServer();
+    const slowHub = createHub({ pool: slowHeadPool, server: slowServer });
+    await new Promise((resolve) => slowServer.listen(0, resolve));
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${slowServer.address().port}/ws?matchId=demo`);
+      const seqs = [];
+      ws.on('message', (d) => {
+        const m = JSON.parse(d.toString());
+        if (m.type === 'ball') seqs.push(m.seq);
+      });
+      await new Promise((resolve) => ws.once('open', resolve));
+      const [ball] = await bowl(1); // the fan is open, but the hub is still waiting on its slow lookup
+      await settle(900);
+      assert.deepEqual(seqs, [ball.seq], 'the fan must get exactly the ball saved after it connected');
+      await bowl(1);
+      await settle(150);
+      assert.equal(seqs.length, 2, 'and carry on live afterwards');
+      ws.terminate();
+    } finally {
+      slowHub.close();
+      await new Promise((resolve) => slowServer.close(resolve));
+    }
+  });
+
+  it('asks the database almost nothing when a crowd joins live: no replay reads, a few shared head lookups', async () => {
+    await bowl(3);
+    const counts = { head: 0, balls: 0 };
+    const countingPool = {
+      query: (text, params) => {
+        if (/SELECT last_seq FROM matches/.test(text)) counts.head += 1;
+        if (/FROM balls/.test(text)) counts.balls += 1;
+        return pool.query(text, params);
+      },
+    };
+    const countedServer = http.createServer();
+    const countedHub = createHub({ pool: countingPool, server: countedServer, maxPerIp: 1000 });
+    await new Promise((resolve) => countedServer.listen(0, resolve));
+    const url = `ws://127.0.0.1:${countedServer.address().port}/ws?matchId=demo`;
+    const sockets = [];
+    try {
+      for (let wave = 0; wave < 4; wave++) {
+        await Promise.all(
+          Array.from({ length: 75 }, () => new Promise((resolve) => {
+            const ws = new WebSocket(url);
+            sockets.push(ws);
+            ws.once('open', resolve);
+            ws.once('error', resolve);
+          })),
+        );
+      }
+      await settle(400);
+      assert.equal(counts.balls, 0, 'a live-only fan has nothing to replay, so it must not read balls');
+      assert.ok(counts.head >= 1 && counts.head <= 20, `300 connections should share a few head lookups, made ${counts.head}`);
+      assert.equal(countedHub.fanCount('demo'), 300);
+    } finally {
+      for (const ws of sockets) ws.terminate();
+      countedHub.close();
+      await new Promise((resolve) => countedServer.close(resolve));
+    }
+  });
+
+  it('leaves no trace of a connection to a match that does not exist', async () => {
+    const fan = connect('matchId=no-such-match');
+    await fan.opened;
+    assert.equal(await fan.waitClosed(), 1008);
+    await settle(100);
+    assert.equal(hub.fanCount('no-such-match'), 0);
+  });
+});

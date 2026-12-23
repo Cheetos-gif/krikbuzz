@@ -49,7 +49,22 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
     wss.handleUpgrade(req, socket, head, (ws) => onConnect(ws, url.searchParams, ip));
   });
 
-  async function onConnect(ws, params, ip) {
+  // "What is the newest ball?" Every connection that asks at the same moment shares ONE database question,
+  // so a burst of 1,000 fans costs a handful of queries, not 1,000. Resolves to null for an unknown match.
+  const headQueries = new Map();
+  function currentHead(matchId) {
+    let query = headQueries.get(matchId);
+    if (!query) {
+      query = pool
+        .query('SELECT last_seq FROM matches WHERE id = $1', [matchId])
+        .then(({ rows }) => rows[0]?.last_seq ?? null)
+        .finally(() => headQueries.delete(matchId));
+      headQueries.set(matchId, query);
+    }
+    return query;
+  }
+
+  async function onConnect(ws, params) {
     ws.on('error', () => ws.terminate()); // before any await, so a socket error can never crash the process
     // The hub only pushes; a client that sends data is confused or hostile.
     ws.on('message', () => ws.close(1003, 'this socket does not accept messages'));
@@ -59,27 +74,35 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
     const sinceRaw = params.get('since') || null;
     if (!matchId || (sinceRaw !== null && !/^\d{1,10}$/.test(sinceRaw))) return ws.close(1008, 'bad matchId or since');
 
+    // Join the broadcast list IMMEDIATELY, before any database call. The fan starts in "catching up" mode, so
+    // any ball saved from now on waits in its queue. If we joined only after asking the database, a ball
+    // saved between "the browser sees the connection open" and "the lookup finishes" would never reach this
+    // fan: a 1,000-fan test lost 398 deliveries to exactly that gap. (The per-address count is taken in the
+    // upgrade handler, not here: see the comment there.)
+    const fan = { ws, matchId, newestSeq: 0, mode: 'catching', lastSeq: 0, queue: [], alive: true };
+    if (!fansByMatch.has(matchId)) fansByMatch.set(matchId, new Set());
+    fansByMatch.get(matchId).add(fan);
+    ws.on('pong', () => (fan.alive = true));
+    ws.on('close', () => {
+      const fans = fansByMatch.get(matchId);
+      fans?.delete(fan);
+      if (fans?.size === 0) fansByMatch.delete(matchId); // an unknown match id must not leave an empty entry behind
+    });
+
     try {
-      const { rows } = await pool.query('SELECT last_seq FROM matches WHERE id = $1', [matchId]);
-      if (!rows[0]) return ws.close(1008, 'unknown match');
-
-      const newestSeq = rows[0].last_seq;
-      const fan = {
-        ws,
-        matchId,
-        newestSeq,
-        mode: 'catching',
-        // No `since`: live only. A `since` ahead of the database (e.g. after a data reset) is clamped.
-        lastSeq: sinceRaw === null ? newestSeq : Math.min(Number(sinceRaw), newestSeq),
-        queue: [],
-        alive: true,
-      };
-      if (!fansByMatch.has(matchId)) fansByMatch.set(matchId, new Set());
-      fansByMatch.get(matchId).add(fan); // joined before reading, so no ball can be missed
-      // (The per-address count is taken in the upgrade handler, not here: see the comment there.)
-      ws.on('pong', () => (fan.alive = true));
-      ws.on('close', () => fansByMatch.get(matchId)?.delete(fan));
-
+      const head = await currentHead(matchId);
+      if (head === null) return ws.close(1008, 'unknown match');
+      // balls that arrived while we waited have already bumped fan.newestSeq, so keep the larger value.
+      fan.newestSeq = Math.max(fan.newestSeq, head);
+      // No `since`: live only. The fan starts at the newest ball that existed when it JOINED, which is the
+      // head we just read, unless a ball was saved after it joined but before this read finished. That ball
+      // is already in the fan's queue and belongs to it: starting at the head would skip it as "old".
+      // (Found by a deterministic test with a slow lookup: the head read can already include a ball the fan
+      // joined in time to receive.)
+      const firstQueued = fan.queue[0]?.seq;
+      const liveStart = firstQueued === undefined ? head : Math.min(head, firstQueued - 1);
+      // A `since` ahead of the database (e.g. after a data reset) is clamped.
+      fan.lastSeq = sinceRaw === null ? liveStart : Math.min(Number(sinceRaw), head);
       await catchUp(fan);
     } catch (err) {
       log.error('hub: connect failed', err);
@@ -103,17 +126,21 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
       fan.ws.send(JSON.stringify({ type: 'resync', fromSeq: floor, reason: 'too far behind to replay' }));
     }
     while (fan.ws.readyState === fan.ws.OPEN) {
-      let page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
-      while (page.length === MAX_PAGE) {
+      // Only read the database when there is something to replay. A fan who just connected live-only is
+      // already at the newest ball, so a burst of connections costs no replay queries at all.
+      if (fan.lastSeq < fan.newestSeq) {
+        let page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
+        while (page.length === MAX_PAGE) {
+          for (const ball of page) {
+            if (fan.ws.readyState !== fan.ws.OPEN) return;
+            send(fan, JSON.stringify(ball), ball.seq);
+          }
+          page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
+        }
         for (const ball of page) {
           if (fan.ws.readyState !== fan.ws.OPEN) return;
           send(fan, JSON.stringify(ball), ball.seq);
         }
-        page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
-      }
-      for (const ball of page) {
-        if (fan.ws.readyState !== fan.ws.OPEN) return;
-        send(fan, JSON.stringify(ball), ball.seq);
       }
       // --- no await from here to `fan.mode = 'live'` ---
       let gap = false;
