@@ -3,7 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createAuth } from './auth.js';
-import { originMatcher } from './net.js';
+import { originMatcher, useClientIpHeader } from './net.js';
 import { createSlidingWindowLimiter } from './ratelimit.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
@@ -32,6 +32,8 @@ export function createApp({
   const app = express();
   // How many proxies sit in front of us; 1 behind a PaaS router, so rate limits see the real client.
   app.set('trust proxy', config.trustProxy);
+  // Optional CLIENT_IP_HEADER: sets req.ip from that header. First, so every limiter below sees the same address.
+  app.use(useClientIpHeader({ header: config.clientIpHeader, hops: config.trustProxy }));
   app.use(helmet());
   // The website lives on another origin (Vercel), so the browser needs our permission to call us.
   // Requests with no Origin header (curl, the judges' scripts, server-to-server) are always allowed.

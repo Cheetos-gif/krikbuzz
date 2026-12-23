@@ -31,7 +31,7 @@ const asker = createAsker({ pool, llm, model: config.llm?.smartModel, perMinute:
 
 const server = http.createServer(createApp({ pool, config, moderator, asker }));
 // The hub starts listening for balls first, so every ball is pushed before commentary or summaries start.
-const hub = createHub({ pool, server, maxPerIp: config.maxWsPerIp, trustProxy: config.trustProxy });
+const hub = createHub({ pool, server, maxPerIp: config.maxWsPerIp, trustProxy: config.trustProxy, clientIpHeader: config.clientIpHeader });
 const commentary = createCommentary({
   pool, llm, model: config.llm?.fastModel, hasFans: (matchId) => hub.fanCount(matchId) > 0, perMinute: config.commentaryPerMinute, perDay: config.commentaryPerDay,
 });
