@@ -1,3 +1,7 @@
+# Major versions (Express 5, Vite 8, Node 26 ...) are ignored on purpose: each is a breaking change that needs a
+# person to plan it, and during a delivery week it only adds noise and red builds. Minor and patch updates, and
+# security updates, still arrive. Remove the "ignore" blocks to take majors again.
+#
 # Dependabot opens pull requests when a newer version of something we depend on exists.
 # Each pull request runs the whole CI/CD pipeline, so an update only merges if tests, build and scans pass.
 # "groups" bundles many small updates into one pull request per week to keep the noise down.
@@ -18,6 +22,9 @@ updates:
     directory: /server
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       server-npm:
         patterns: ["*"]
@@ -26,6 +33,9 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       web-npm:
         patterns: ["*"]
@@ -36,6 +46,9 @@ updates:
     directory: /server
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       server-docker:
         patterns: ["*"]
@@ -43,6 +56,9 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       web-docker:
         patterns: ["*"]
