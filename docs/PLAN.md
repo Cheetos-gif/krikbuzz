@@ -235,7 +235,7 @@ and every mandatory requirement has working code behind it. What is left is depl
 | Bonus: voice Ask | +30 (shared) | **Built** | Speak a question, hear the answer. Tested in real Chrome with a stand-in recogniser; **not yet tried with a real microphone** |
 | Bonus: wicket push notifications | +30 (shared) | **Not started** | Web Push with VAPID keys; the riskiest bonus |
 
-Also missing: deployment, `docs/DESIGN_DECISIONS.md`, `docs/evidence/`, the load-test script,
+Also missing: deployment, `docs/evidence/`, the load-test script,
 and the CI workflow.
 
 A security and contract review on 21–22 Dec fixed: a weak JWT secret, unbounded ball replay,

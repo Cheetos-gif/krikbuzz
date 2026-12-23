@@ -1,7 +1,7 @@
 # Krikbuzz Live
 
 Real-time cricket match centre with AI: live scoreboard, ball-by-ball feed, predictions, chat and "Ask the match".
-Brief: [docs/BRIEF.md](docs/BRIEF.md). Plan: [docs/PLAN.md](docs/PLAN.md). Learning notes: [WALKTHROUGH.md](WALKTHROUGH.md).
+Brief: [docs/BRIEF.md](docs/BRIEF.md). Plan: [docs/PLAN.md](docs/PLAN.md). Design decisions (reconnect, AI guardrails, scaling): [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md). Learning notes: [WALKTHROUGH.md](WALKTHROUGH.md).
 
 ## Run locally
 

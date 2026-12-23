@@ -720,3 +720,33 @@ health checks, the non-root check and the database outage on every push. `publis
    numbers we chose?
 4. `helm uninstall` kept the data but the reinstall could not log in. Why, and what are the three ways to avoid it?
 5. Why does `/api/health` deliberately not query the database?
+
+## Design-decisions day (Wed 23 Dec): the three walkthrough answers, and a bug the scale test found
+
+`docs/DESIGN_DECISIONS.md` is your speaking script for the three questions. Each answer has a one-minute
+version, the steps, the proof, and the honest limits. I checked every number in it against the code or an
+evidence file, and I removed two claims I could not back up.
+
+### What the scale test found
+
+To answer "what breaks at 100,000 fans" with a measurement, I ran 1,000 fans on this laptop. The first run
+**lost 398 deliveries**. The cause: a fan joined the broadcast list only *after* a database lookup, so a ball saved
+in the gap between "the browser sees the connection open" and "the hub finished its lookup" never reached that
+fan. Fix: join the list first (balls then wait in the fan's queue), and let a crowd that connects together share
+one "what is the newest ball?" lookup. A fan who connects live-only now costs **no replay query**.
+
+A second subtle point came out of a test with a deliberately slow lookup: the live fan must start just *before*
+the first ball in its queue, not at the database's newest ball, or that ball is skipped as "old". Both new tests
+fail on the old code, and one fails if I use the simpler (wrong) version.
+
+Results after the fix: 1,000 fans: p99 158 ms; 3,000 fans: p99 358 ms, with every replay exact. One 3,000-fan run
+before I added diagnostics failed with delays of 4.5 s. The next two passed, and the test program showed its own
+stalls of up to 9.7 s. I could not prove the cause of the failure, so the document says so.
+
+### Practice questions (Design-decisions day)
+
+1. Why does the hub put a fan on the broadcast list *before* asking the database anything?
+2. Why must a live fan start at `firstQueued - 1` and not at the database's newest ball?
+3. Name the check that proves a number is in our data, and the one thing it cannot prove.
+4. Of 32 questions in the real-model run, how many reached the AI, and why does that matter when you describe the evidence?
+5. Which part of the 100,000-fan answer is measured, and which part is an estimate?
