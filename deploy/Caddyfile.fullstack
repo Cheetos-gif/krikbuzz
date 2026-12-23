@@ -1,0 +1,14 @@
+# Used with `--profile web` (set CADDYFILE=Caddyfile.fullstack in .env): one hostname serves the website
+# and the API, so the browser sees a single origin and no CORS is involved.
+{$DOMAIN} {
+	encode zstd gzip
+
+	@backend path /api/* /ws
+	handle @backend {
+		reverse_proxy app:3000
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+}

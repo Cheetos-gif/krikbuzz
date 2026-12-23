@@ -1,8 +1,19 @@
-# One command brings up the whole backend on the VM:  docker compose up -d --build
-# Run it from this folder, after copying .env.example to .env and filling it in.
+# The whole backend on one machine:   docker compose up -d
+# Run from this folder, after copying .env.example to .env and filling it in.
+#
+# Images come from GitHub Container Registry (published by the CI/CD pipeline). If a tag is not there yet,
+# or you are developing, build them locally instead:   docker compose up -d --build
+#
+#   KRIKBUZZ_TAG   which image tag to run (default: latest; the pipeline also publishes sha-<commit> and vX.Y.Z)
+#   --profile web  ALSO serve the website from this machine, on the same hostname as the API.
+#                  Needs CADDYFILE=Caddyfile.fullstack in .env. Skip this when the site lives on Vercel.
+# A name of its own, so this stack can never collide with the local development compose file in the
+# repository root (same folder name, same service names): two stacks sharing a project name share containers.
+name: krikbuzz-stack
+
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: krikbuzz
@@ -11,14 +22,16 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U krikbuzz"]
+      test: ["CMD-SHELL", "pg_isready -U krikbuzz -d krikbuzz"]
       interval: 5s
       timeout: 3s
       retries: 10
     # No published port: only the app can reach the database.
 
   app:
-    build: ../server
+    image: ghcr.io/cheetos-gif/krikbuzz-server:${KRIKBUZZ_TAG:-latest}
+    build:
+      context: ../server
     restart: unless-stopped
     depends_on:
       postgres:
@@ -29,16 +42,35 @@ services:
       NODE_ENV: production
       PORT: "3000"
       TRUST_PROXY: "1" # exactly one proxy (Caddy) sits in front
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-      start_period: 15s
+    read_only: true # the app writes nothing to disk
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The image already defines a HEALTHCHECK against /api/health, which Compose uses below.
     # No published port: the world reaches the app only through Caddy.
 
+  web:
+    profiles: ["web"]
+    image: ghcr.io/cheetos-gif/krikbuzz-web:${KRIKBUZZ_TAG:-latest}
+    build:
+      context: ../web
+    restart: unless-stopped
+    environment:
+      # Empty means "same host as the page": Caddy sends /api and /ws to the app, everything else here.
+      API_URL: ${WEB_API_URL:-}
+      WS_URL: ${WEB_WS_URL:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   caddy:
-    image: caddy:2
+    image: caddy:2-alpine
     restart: unless-stopped
     depends_on:
       app:
@@ -50,7 +82,7 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
 
