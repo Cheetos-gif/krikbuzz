@@ -1,0 +1,16 @@
+# A stable address (<name>:3000) inside the cluster for the server; pods come and go but this stays.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "krikbuzz.serverName" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "server") | nindent 4 }}
+spec:
+  type: {{ .Values.server.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.server.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "krikbuzz.selectorLabels" (dict "ctx" . "component" "server") | nindent 4 }}

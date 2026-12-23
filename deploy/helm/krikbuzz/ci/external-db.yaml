@@ -1,0 +1,5 @@
+# CI scenario: an existing database instead of the bundled Postgres, with a Secret created elsewhere.
+postgres:
+  enabled: false
+secrets:
+  existingSecret: krikbuzz-secrets

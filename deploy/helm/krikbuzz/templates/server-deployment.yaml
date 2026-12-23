@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "krikbuzz.serverName" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "server") | nindent 4 }}
+spec:
+  # Exactly one server: the match simulator runs inside the process (see values.yaml).
+  replicas: 1
+  # Recreate = stop the old pod, THEN start the new one. The default (RollingUpdate) would run old and new
+  # side by side for a moment, i.e. two simulators and a demo match at double speed.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "krikbuzz.selectorLabels" (dict "ctx" . "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        # A hash of the settings. Change a ConfigMap/Secret value and the hash changes, which changes the
+        # pod template, which makes Kubernetes restart the pod. Without this, env changes would sit unused
+        # until somebody restarted the pod by hand.
+        checksum/config: {{ include (print $.Template.BasePath "/server-configmap.yaml") . | sha256sum }}
+        # Secrets: hash only the values YOU provide, not the randomly generated ones. A generated value never
+        # changes after the first install, and hashing it would make the first upgrade restart the pod for nothing.
+        # (With secrets.existingSecret the chart cannot see inside your Secret: restart the pod yourself after editing it.)
+        {{- if not .Values.secrets.existingSecret }}
+        checksum/secret: {{ toJson (list .Values.secrets.jwtSecret .Values.secrets.llmApiKey .Values.externalDatabase.url .Values.postgres.auth.password) | sha256sum }}
+        {{- end }}
+        {{- with .Values.server.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "krikbuzz.labels" (dict "ctx" . "component" "server") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "krikbuzz.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automountServiceAccountToken }}
+      terminationGracePeriodSeconds: {{ .Values.server.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+      {{- $dbHost := include "krikbuzz.dbWaitHost" . }}
+      {{- if $dbHost }}
+      initContainers:
+        # The server migrates the database when it boots and crashes if the database is not reachable yet.
+        # This container holds the server back until Postgres accepts connections.
+        - name: wait-for-postgres
+          image: {{ printf "%s:%s" .Values.postgres.image.repository .Values.postgres.image.tag | quote }}
+          imagePullPolicy: {{ .Values.postgres.image.pullPolicy }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "waiting for Postgres at {{ $dbHost }}:{{ include "krikbuzz.dbWaitPort" . }}"
+              until pg_isready -h "{{ $dbHost }}" -p "{{ include "krikbuzz.dbWaitPort" . }}" -t 2; do
+                sleep 2
+              done
+          securityContext:
+            {{- toYaml .Values.server.containerSecurityContext | nindent 12 }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      {{- end }}
+      containers:
+        - name: server
+          image: {{ include "krikbuzz.image" (dict "ctx" . "image" .Values.server.image) | quote }}
+          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.server.port }}
+              protocol: TCP
+          # All the plain settings from the ConfigMap.
+          envFrom:
+            - configMapRef:
+                name: {{ include "krikbuzz.serverName" . }}
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "krikbuzz.serverSecretName" . }}
+                  key: {{ .Values.secrets.keys.jwtSecret }}
+            # Optional: without the key the server uses its built-in fallbacks instead of the AI provider.
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "krikbuzz.serverSecretName" . }}
+                  key: {{ .Values.secrets.keys.llmApiKey }}
+                  optional: true
+            {{- if .Values.postgres.enabled }}
+            # Bundled database: build the URL from the one stored password, so the password lives in
+            # exactly one Secret. $(NAME) is replaced by Kubernetes with the variable defined ABOVE it.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "krikbuzz.postgresSecretName" . }}
+                  key: {{ .Values.postgres.auth.secretKey }}
+            - name: DATABASE_URL
+              value: "postgres://krikbuzz:$(POSTGRES_PASSWORD)@{{ include "krikbuzz.postgresName" . }}:5432/krikbuzz"
+            {{- else }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "krikbuzz.serverSecretName" . }}
+                  key: {{ .Values.secrets.keys.databaseUrl }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            {{- toYaml .Values.server.probes.startup | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            {{- toYaml .Values.server.probes.readiness | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            {{- toYaml .Values.server.probes.liveness | nindent 12 }}
+          resources:
+            {{- toYaml .Values.server.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.server.containerSecurityContext | nindent 12 }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

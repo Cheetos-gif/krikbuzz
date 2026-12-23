@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: krikbuzz-web
+  labels:
+    app.kubernetes.io/name: krikbuzz
+    app.kubernetes.io/component: web
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: krikbuzz
+    app.kubernetes.io/component: web

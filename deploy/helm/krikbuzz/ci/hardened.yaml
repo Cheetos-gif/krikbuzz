@@ -1,0 +1,10 @@
+# CI scenario: everything switched on at once, to catch templates that only break in combination.
+web:
+  enabled: true
+ingress:
+  enabled: true
+  host: krikbuzz.example.com
+  tls:
+    enabled: true
+networkPolicy:
+  enabled: true

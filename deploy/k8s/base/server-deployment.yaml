@@ -1,0 +1,125 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: krikbuzz-server
+  labels:
+    app.kubernetes.io/name: krikbuzz
+    app.kubernetes.io/component: server
+spec:
+  # Exactly one server: the match simulator runs inside the process, so a second copy would run a
+  # second simulator and the demo match would play at double speed. Do not raise this until Redis support exists.
+  replicas: 1
+  # Recreate = stop the old pod, THEN start the new one (RollingUpdate would briefly run two simulators).
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: krikbuzz
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: krikbuzz
+        app.kubernetes.io/component: server
+    spec:
+      serviceAccountName: krikbuzz
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the "node" user baked into the image
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The server migrates the database at boot and crashes if it cannot reach it; this holds it back
+        # until Postgres accepts connections.
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          command: ["sh", "-c"]
+          args:
+            - |
+              echo "waiting for Postgres at krikbuzz-postgres:5432"
+              until pg_isready -h krikbuzz-postgres -p 5432 -t 2; do
+                sleep 2
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      containers:
+        - name: server
+          image: ghcr.io/cheetos-gif/krikbuzz-server # tag is set in kustomization.yaml (images:)
+          ports:
+            - name: http
+              containerPort: 3000
+          # Plain settings, from the ConfigMap generated in kustomization.yaml.
+          envFrom:
+            - configMapRef:
+                name: krikbuzz-server
+          env:
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: krikbuzz-server
+                  key: JWT_SECRET
+            # Optional: without it the server uses its built-in fallbacks instead of the AI provider.
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: krikbuzz-server
+                  key: LLM_API_KEY
+                  optional: true
+            # The database URL is built from the one stored password. $(NAME) is replaced by Kubernetes
+            # with the variable defined ABOVE it, so POSTGRES_PASSWORD must stay before DATABASE_URL.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: krikbuzz-postgres
+                  key: postgres-password
+            - name: DATABASE_URL
+              value: "postgres://krikbuzz:$(POSTGRES_PASSWORD)@krikbuzz-postgres:5432/krikbuzz"
+          # Startup waits for the first boot (database migration); then readiness gates traffic and
+          # liveness restarts a hung process.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

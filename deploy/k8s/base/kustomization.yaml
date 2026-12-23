@@ -1,0 +1,47 @@
+# The "base": everything needed to run Krikbuzz, as plain Kubernetes files (no Helm).
+# Apply with:   kubectl apply -k deploy/k8s/base      (after creating the two Secrets, see secret.example.yaml)
+# Preview with: kubectl kustomize deploy/k8s/base
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Everything below is created inside this namespace.
+namespace: krikbuzz
+
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
+  - postgres-service.yaml
+  - postgres-statefulset.yaml
+  - server-service.yaml
+  - server-deployment.yaml
+  - web-service.yaml
+  - web-deployment.yaml
+  - ingress.yaml
+  # secret.example.yaml is deliberately NOT listed: it holds placeholders, and real secrets must
+  # never be committed. You create the real Secrets yourself (see that file).
+
+# Plain (non-secret) settings for the server. Kustomize appends a hash of the content to the ConfigMap name
+# and rewrites the Deployment to use it, so editing a value here changes the name and the pod restarts on
+# its own. (The Helm chart does the same job with a checksum annotation.)
+configMapGenerator:
+  - name: krikbuzz-server
+    literals:
+      - PORT=3000
+      - NODE_ENV=production
+      # 1 = one proxy (the ingress controller) sits in front. Use 0 if you expose the Service directly.
+      - TRUST_PROXY=1
+      - CORS_ORIGINS=
+      - ADMIN_EMAILS=
+      - AUTH_RATE_MAX=300
+      - MAX_WS_PER_IP=200
+      - MATCH_OVERS=10
+      - BALL_INTERVAL_MS=2500
+      - RUN_SIMULATOR=1
+      - LLM_BASE_URL=https://api.groq.com/openai/v1
+
+# Pin the images here (the overlay shows how). "latest" follows the default branch.
+images:
+  - name: ghcr.io/cheetos-gif/krikbuzz-server
+    newTag: latest
+  - name: ghcr.io/cheetos-gif/krikbuzz-web
+    newTag: latest

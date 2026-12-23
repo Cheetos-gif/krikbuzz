@@ -1,0 +1,15 @@
+# Non-secret settings, handed to the server as environment variables (envFrom in the Deployment).
+# Secrets (JWT key, database password, AI key) are NOT here; see server-secret.yaml.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "krikbuzz.serverName" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "server") | nindent 4 }}
+data:
+  PORT: {{ .Values.server.port | toString | quote }}
+  {{- range $key, $value := .Values.server.config }}
+  {{- if ne (toString $value) "" }}
+  {{ $key }}: {{ toString $value | quote }}
+  {{- end }}
+  {{- end }}

@@ -1,0 +1,9 @@
+# CI scenario: the website in the cluster, an ingress with HTTPS from cert-manager, one hostname.
+web:
+  enabled: true
+ingress:
+  enabled: true
+  host: krikbuzz.example.com
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod

@@ -1,0 +1,47 @@
+# Run with:  helm test <release>
+# A short-lived pod that calls the server's health endpoint through its Service, the same way any other
+# pod in the cluster would. The test passes if curl succeeds and the answer says "ok".
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "krikbuzz.fullname" . }}-test-health
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "test") | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "krikbuzz.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 100
+    runAsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: curl
+      image: {{ printf "%s:%s" .Values.test.image.repository .Values.test.image.tag | quote }}
+      imagePullPolicy: {{ .Values.test.image.pullPolicy }}
+      command: ["sh", "-c"]
+      args:
+        - |
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 2 --max-time 5 \
+            http://{{ include "krikbuzz.serverName" . }}:{{ .Values.server.service.port }}/api/health | tee /dev/stderr | grep -q '"status":"ok"'
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi

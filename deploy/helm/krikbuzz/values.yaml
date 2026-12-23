@@ -1,0 +1,299 @@
+# Default settings for the Krikbuzz chart.
+# Every value here can be overridden with  --set some.key=value  or with  -f my-values.yaml.
+# The defaults give you a working demo: server + bundled Postgres, no website, no ingress.
+
+# Rename the resources if the default "<release>-krikbuzz" naming does not suit you.
+nameOverride: ""
+fullnameOverride: ""
+
+# Only needed if you pull the images from a PRIVATE registry. Each item is {name: <secret name>}.
+# (The published ghcr.io images are public.)
+imagePullSecrets: []
+
+serviceAccount:
+  # A dedicated ServiceAccount, so the pods do not run as the namespace's "default" one.
+  create: true
+  # Leave empty to use the generated name.
+  name: ""
+  annotations: {}
+  # The app never talks to the Kubernetes API, so do not mount an API token into the pods.
+  # (A token inside a compromised pod is a free key to the cluster; no token, no risk.)
+  automountServiceAccountToken: false
+
+# ---------------------------------------------------------------------------------------------------
+# Server: the API, the WebSocket hub and the match simulator.
+# ---------------------------------------------------------------------------------------------------
+server:
+  image:
+    repository: ghcr.io/cheetos-gif/krikbuzz-server
+    # Empty means the chart's appVersion (e.g. v1.0.0 for a release chart), so a chart release always installs the
+    # matching app release. Set it to sha-abc1234 or latest to run something else.
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  # MUST stay 1. The match simulator lives inside the server process; two copies would each run their
+  # own simulator and the demo match would run at double speed. The chart refuses to install with more.
+  # (This changes once Redis support exists.)
+  replicaCount: 1
+
+  # Port the Node process listens on (the PORT environment variable).
+  port: 3000
+
+  # How long Kubernetes waits after asking the server to stop before killing it. The image uses tini, so
+  # the server gets the stop signal and can close its connections cleanly.
+  terminationGracePeriodSeconds: 30
+
+  # Plain (non-secret) settings. They become a ConfigMap that is loaded as environment variables.
+  # Empty values are skipped, so the server falls back to its built-in default.
+  # Changing anything here restarts the pod automatically (see the checksum annotation in the Deployment).
+  config:
+    NODE_ENV: production
+    # How many proxies sit in front of the server. 1 = the ingress controller. Use 0 if you expose the
+    # Service directly (otherwise anyone could fake their address and dodge the rate limits).
+    TRUST_PROXY: "1"
+    # Comma-separated websites allowed to call the API, e.g. "https://krikbuzz.vercel.app,https://*.vercel.app".
+    CORS_ORIGINS: ""
+    # Comma-separated emails that become admins when they sign up.
+    ADMIN_EMAILS: ""
+    # Rate limits and socket limit (all clients behind one address count as one).
+    AUTH_RATE_MAX: "300"
+    PUBLIC_RATE_MAX: ""
+    MAX_WS_PER_IP: "200"
+    # The demo match.
+    MATCH_OVERS: "10"
+    BALL_INTERVAL_MS: "2500"
+    # "1" runs the match simulator, "0" turns it off.
+    RUN_SIMULATOR: "1"
+    # AI provider (any OpenAI-compatible API). The key itself goes in secrets.llmApiKey, not here.
+    # Without a key the app still works on built-in fallbacks.
+    LLM_BASE_URL: "https://api.groq.com/openai/v1"
+    LLM_MODEL_FAST: ""
+    LLM_MODEL_SMART: ""
+    # Budget caps for AI calls (empty = server default).
+    COMMENTARY_LLM_PER_MIN: ""
+    COMMENTARY_LLM_PER_DAY: ""
+    SUMMARY_LLM_PER_DAY: ""
+    MODERATION_LLM_PER_MIN: ""
+    MODERATION_LLM_PER_DAY: ""
+    ASK_LLM_PER_MIN: ""
+    ASK_LLM_PER_DAY: ""
+
+  service:
+    type: ClusterIP
+    port: 3000
+
+  # Requests = what the scheduler reserves for the pod. Limits = the most it may use.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+  # Probes call GET /api/health. Startup waits for the first boot (database migration) before the other
+  # two start; 30 tries x 2 s = up to a minute. Readiness decides whether traffic is sent to the pod;
+  # liveness restarts it if it hangs.
+  probes:
+    startup:
+      periodSeconds: 2
+      failureThreshold: 30
+      timeoutSeconds: 3
+    readiness:
+      periodSeconds: 5
+      failureThreshold: 3
+      timeoutSeconds: 3
+    liveness:
+      periodSeconds: 10
+      failureThreshold: 3
+      timeoutSeconds: 3
+
+  # Pod-level security. uid 1000 is the "node" user baked into the image.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # Container-level security: no privilege escalation, no Linux capabilities, read-only disk
+  # (the server writes no files).
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# ---------------------------------------------------------------------------------------------------
+# Secrets for the server.
+# ---------------------------------------------------------------------------------------------------
+secrets:
+  # Name of a Secret YOU created (kubectl create secret generic ...). When set, the chart creates no
+  # Secret of its own and reads everything from yours; the three values below are then ignored.
+  existingSecret: ""
+  # Which keys of the Secret hold what. Defaults match the environment variable names.
+  keys:
+    jwtSecret: JWT_SECRET
+    databaseUrl: DATABASE_URL     # only read when you use an external database
+    llmApiKey: LLM_API_KEY        # optional: if the key is missing the app uses its fallbacks
+
+  # Signing key for login tokens: at least 32 random characters. Leave empty and the chart generates a
+  # random 48-character one on first install and KEEPS it on every upgrade (so nobody is logged out).
+  # Read it back with the command printed by `helm install` (NOTES).
+  jwtSecret: ""
+  # API key of the AI provider. Optional.
+  llmApiKey: ""
+
+# ---------------------------------------------------------------------------------------------------
+# Database: either the bundled Postgres (default) or one you run yourself.
+# ---------------------------------------------------------------------------------------------------
+postgres:
+  # true  = the chart runs its own Postgres (StatefulSet + disk). Good for demos and small installs.
+  # false = use externalDatabase below.
+  enabled: true
+  image:
+    # Also used by the server's "wait for the database" init container (it needs pg_isready).
+    repository: postgres
+    tag: 16-alpine
+    pullPolicy: IfNotPresent
+  # The database user and database name are both "krikbuzz".
+  auth:
+    # Name of a Secret you created holding the password. Empty = the chart makes one.
+    existingSecret: ""
+    # Key inside that Secret.
+    secretKey: postgres-password
+    # Leave empty to generate a random password (kept stable across upgrades). If you set one, use only
+    # letters, digits and . _ ~ - because it is placed inside a connection URL.
+    # NOTE: Postgres reads the password only the first time it creates the disk. Changing it later
+    # in Helm does NOT change the password stored in the existing database.
+    password: ""
+  persistence:
+    # Size of the disk (PersistentVolumeClaim) holding the data. It survives `helm uninstall`.
+    size: 5Gi
+    # Empty = the cluster's default StorageClass.
+    storageClassName: ""
+    accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # uid 70 is the "postgres" user inside the alpine image.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 70
+    runAsGroup: 70
+    fsGroup: 70
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Used only when postgres.enabled is false.
+externalDatabase:
+  # Full connection string, e.g. postgres://user:PASSWORD@db.example.com:5432/krikbuzz?sslmode=require
+  # It contains the password, so it is stored in a Secret. Prefer secrets.existingSecret to keep it out
+  # of your values file entirely.
+  url: ""
+  # Host and port are used ONLY by the init container that waits for the database before the server
+  # starts. Leave host empty to skip the wait (the server crashes and restarts until the DB is up).
+  host: ""
+  port: 5432
+
+# ---------------------------------------------------------------------------------------------------
+# Website (optional). In production it is served from Vercel, so it is off by default.
+# ---------------------------------------------------------------------------------------------------
+web:
+  enabled: false
+  image:
+    repository: ghcr.io/cheetos-gif/krikbuzz-web
+    tag: ""            # empty = the chart's appVersion, same rule as the server
+    pullPolicy: IfNotPresent
+  replicaCount: 1      # the website is static files, so it is safe to run several
+  # Read by the container at start-up and written to /config.js, so one image fits every environment.
+  # Empty = "same host as the page" (right when the ingress serves site and API on one host).
+  apiUrl: ""
+  wsUrl: ""
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 250m
+      memory: 128Mi
+  # uid 101 is the "nginx" user of the nginx-unprivileged image.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 101
+    runAsGroup: 101
+    fsGroup: 101
+    seccompProfile:
+      type: RuntimeDefault
+  containerSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# ---------------------------------------------------------------------------------------------------
+# Ingress: the public front door (needs an ingress controller such as ingress-nginx in the cluster).
+# ---------------------------------------------------------------------------------------------------
+ingress:
+  enabled: false
+  className: nginx
+  # The public hostname, e.g. krikbuzz.example.com. Required when the ingress is enabled.
+  host: ""
+  # With web.enabled: /api and /ws go to the server and / goes to the website.
+  # Without it: everything goes to the server.
+  annotations:
+    # WebSocket connections stay open for a whole match, so allow up to an hour of silence
+    # (the nginx default is 60 seconds, which would drop idle fans).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # Extra annotations you add are merged with these.
+  tls:
+    # Serve HTTPS. The certificate is stored in the Secret named below.
+    enabled: false
+    secretName: krikbuzz-tls
+    # If cert-manager is installed, name its ClusterIssuer here (e.g. letsencrypt-prod) and the
+    # certificate is requested and renewed automatically. Empty = you supply the TLS Secret yourself.
+    clusterIssuer: ""
+
+# ---------------------------------------------------------------------------------------------------
+# NetworkPolicy (optional, off by default). Needs a cluster whose network plugin enforces policies
+# (Calico, Cilium, ...). Plain kind/minikube setups ignore it.
+# ---------------------------------------------------------------------------------------------------
+networkPolicy:
+  enabled: false
+  # How to recognise the namespace your ingress controller runs in. With it on:
+  #  - Postgres accepts connections only from the server pods,
+  #  - the server and website accept traffic only from the ingress namespace (plus the helm test pod).
+  ingressControllerNamespaceLabels:
+    kubernetes.io/metadata.name: ingress-nginx
+
+# `helm test` pod: curls the server's health endpoint through its Service.
+test:
+  image:
+    repository: curlimages/curl
+    tag: 8.10.1
+    pullPolicy: IfNotPresent

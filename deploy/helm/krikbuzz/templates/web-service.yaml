@@ -1,0 +1,17 @@
+{{- if .Values.web.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "krikbuzz.webName" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "web") | nindent 4 }}
+spec:
+  type: {{ .Values.web.service.type }}
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "krikbuzz.selectorLabels" (dict "ctx" . "component" "web") | nindent 4 }}
+{{- end }}

@@ -1,0 +1,11 @@
+# Files Helm must not put inside the packaged chart.
+.git/
+.gitignore
+.DS_Store
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/

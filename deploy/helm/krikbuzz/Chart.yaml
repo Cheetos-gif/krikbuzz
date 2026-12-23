@@ -1,0 +1,13 @@
+apiVersion: v2
+name: krikbuzz
+description: Krikbuzz Live - live cricket app (API + WebSocket + match simulator, optional website and bundled Postgres)
+type: application
+# version = the version of this chart (bump it whenever anything in the chart changes).
+version: 0.1.0
+# appVersion = the image tag the chart installs by default. The CI pipeline overwrites it at packaging time
+# (helm package --app-version vX.Y.Z or sha-abc1234); "latest" is only the fallback for installs from this folder.
+appVersion: "latest"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/Cheetos-gif/krikbuzz
+sources:
+  - https://github.com/Cheetos-gif/krikbuzz

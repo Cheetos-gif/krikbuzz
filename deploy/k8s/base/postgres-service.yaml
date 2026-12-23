@@ -1,0 +1,17 @@
+# "Headless" (clusterIP: None): DNS points straight at the Postgres pod, as a StatefulSet expects.
+apiVersion: v1
+kind: Service
+metadata:
+  name: krikbuzz-postgres
+  labels:
+    app.kubernetes.io/name: krikbuzz
+    app.kubernetes.io/component: postgres
+spec:
+  clusterIP: None
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+  selector:
+    app.kubernetes.io/name: krikbuzz
+    app.kubernetes.io/component: postgres

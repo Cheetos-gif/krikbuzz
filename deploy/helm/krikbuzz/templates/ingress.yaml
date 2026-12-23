@@ -1,0 +1,63 @@
+{{- if .Values.ingress.enabled }}
+{{- $serverSvc := include "krikbuzz.serverName" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "krikbuzz.fullname" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "ingress") | nindent 4 }}
+  annotations:
+    {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          {{- if .Values.web.enabled }}
+          # Site and API share one hostname: API and WebSocket calls go to the server, the rest to the site.
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $serverSvc }}
+                port:
+                  number: {{ .Values.server.service.port }}
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $serverSvc }}
+                port:
+                  number: {{ .Values.server.service.port }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "krikbuzz.webName" . }}
+                port:
+                  number: {{ .Values.web.service.port }}
+          {{- else }}
+          # No website in the cluster: everything goes to the server.
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $serverSvc }}
+                port:
+                  number: {{ .Values.server.service.port }}
+          {{- end }}
+{{- end }}

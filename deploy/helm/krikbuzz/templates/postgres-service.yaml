@@ -1,0 +1,18 @@
+{{- if .Values.postgres.enabled }}
+# "Headless" (clusterIP: None): no virtual IP, DNS points straight at the Postgres pod.
+# That is what a StatefulSet expects, and it is the name the server connects to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "krikbuzz.postgresName" . }}
+  labels:
+    {{- include "krikbuzz.labels" (dict "ctx" . "component" "postgres") | nindent 4 }}
+spec:
+  clusterIP: None
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+  selector:
+    {{- include "krikbuzz.selectorLabels" (dict "ctx" . "component" "postgres") | nindent 4 }}
+{{- end }}

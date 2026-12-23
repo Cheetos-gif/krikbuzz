@@ -1,0 +1,44 @@
+Krikbuzz {{ .Chart.AppVersion }} is installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+WATCH IT START (the first start takes up to a minute while the database is prepared):
+  kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/instance={{ .Release.Name }} -w
+
+CHECK IT WORKS:
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+REACH IT:
+{{- if .Values.ingress.enabled }}
+  {{ if .Values.ingress.tls.enabled }}https{{ else }}http{{ end }}://{{ .Values.ingress.host }}/api/health
+  (make sure DNS for {{ .Values.ingress.host }} points at your ingress controller)
+{{- else }}
+  No ingress is enabled. Try it from your own computer with a port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "krikbuzz.serverName" . }} 3000:{{ .Values.server.service.port }}
+  then open http://localhost:3000/api/health
+{{- if .Values.web.enabled }}
+  Website:  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "krikbuzz.webName" . }} 8080:{{ .Values.web.service.port }}   then open http://localhost:8080
+{{- end }}
+{{- end }}
+
+LOGS:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "krikbuzz.serverName" . }} -f
+
+{{- if and (not .Values.secrets.existingSecret) (not .Values.secrets.jwtSecret) }}
+
+THE LOGIN SIGNING KEY (JWT_SECRET) WAS GENERATED FOR YOU. Read it with:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "krikbuzz.serverName" . }} -o jsonpath='{.data.{{ .Values.secrets.keys.jwtSecret }}}' | base64 -d; echo
+It is kept the same on every upgrade, so users stay logged in.
+{{- end }}
+{{- if and .Values.postgres.enabled (not .Values.postgres.auth.existingSecret) (not .Values.postgres.auth.password) }}
+
+THE BUNDLED DATABASE PASSWORD WAS GENERATED FOR YOU. Read it with:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "krikbuzz.postgresName" . }} -o jsonpath='{.data.{{ .Values.postgres.auth.secretKey }}}' | base64 -d; echo
+{{- end }}
+
+WARNING - ONE SERVER ONLY: the match simulator runs inside the server process, so this chart always
+runs exactly 1 server pod and replaces it with "Recreate" on upgrades (a few seconds of downtime).
+Setting server.replicaCount above 1 is refused until Redis support exists.
+{{- if .Values.postgres.enabled }}
+
+The database disk is NOT deleted by `helm uninstall`. To wipe the data too:
+  kubectl -n {{ .Release.Namespace }} delete pvc -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- end }}

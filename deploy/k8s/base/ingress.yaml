@@ -1,0 +1,40 @@
+# The public front door (needs an ingress controller such as ingress-nginx in the cluster).
+# Change the host (the overlay shows how). For HTTPS, see deploy/KUBERNETES.md.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: krikbuzz
+  labels:
+    app.kubernetes.io/name: krikbuzz
+  annotations:
+    # WebSocket connections stay open for a whole match, so allow up to an hour of silence
+    # (the nginx default of 60 seconds would drop idle fans).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: krikbuzz.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: krikbuzz-server
+                port:
+                  number: 3000
+          - path: /ws
+            pathType: Prefix
+            backend:
+              service:
+                name: krikbuzz-server
+                port:
+                  number: 3000
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: krikbuzz-web
+                port:
+                  number: 80

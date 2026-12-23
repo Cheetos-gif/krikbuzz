@@ -1,0 +1,41 @@
+# An example "overlay": the base plus the few changes that are specific to YOUR install.
+# Copy this folder (e.g. to overlays/production), edit it, then:   kubectl apply -k deploy/k8s/overlays/production
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# 1) Pin the images to an exact release instead of "latest", so a re-apply never changes versions unexpectedly.
+#    Tags published by the pipeline: vX.Y.Z (release), sha-<7 chars of the commit>, latest.
+images:
+  - name: ghcr.io/cheetos-gif/krikbuzz-server
+    newTag: v1.0.0
+  - name: ghcr.io/cheetos-gif/krikbuzz-web
+    newTag: v1.0.0
+
+# 2) Change a plain setting. "merge" keeps the base values and overrides just these.
+configMapGenerator:
+  - name: krikbuzz-server
+    behavior: merge
+    literals:
+      - CORS_ORIGINS=https://krikbuzz.vercel.app,https://*.vercel.app
+
+# 3) Set your own hostname (and, optionally, HTTPS through cert-manager).
+patches:
+  - target:
+      kind: Ingress
+      name: krikbuzz
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: krikbuzz.mydomain.example
+      # HTTPS: uncomment these two blocks if cert-manager and a ClusterIssuer named letsencrypt-prod exist.
+      # - op: add
+      #   path: /metadata/annotations/cert-manager.io~1cluster-issuer
+      #   value: letsencrypt-prod
+      # - op: add
+      #   path: /spec/tls
+      #   value:
+      #     - hosts: [krikbuzz.mydomain.example]
+      #       secretName: krikbuzz-tls
