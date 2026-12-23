@@ -1,0 +1,48 @@
+# Dependabot opens pull requests when a newer version of something we depend on exists.
+# Each pull request runs the whole CI/CD pipeline, so an update only merges if tests, build and scans pass.
+# "groups" bundles many small updates into one pull request per week to keep the noise down.
+version: 2
+updates:
+  # The actions used in .github/workflows (checkout, setup-node, build-push-action, ...).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # JavaScript packages. Major-version bumps are left out of the group so they get their own PR
+  # and a human decides when to take the breaking change.
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      server-npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Base images named in the Dockerfiles (node, nginx-unprivileged).
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      server-docker:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      web-docker:
+        patterns: ["*"]

@@ -1,0 +1,839 @@
+name: CI/CD
+
+# One pipeline, five stages. A failure in an early stage stops every later stage.
+#
+#   1 checks   fast static checks, no services needed
+#   2 test     server tests (real Postgres) + website tests and build
+#   3 build    build both Docker images, smoke-test them, scan them for known vulnerabilities
+#   4 publish  push images + Helm chart to ghcr.io        (only main branch and v* tags, never pull requests)
+#   5 deploy   OPTIONAL: update the VM and/or the Kubernetes cluster (off unless you switch it on)
+#
+# "pipeline-ok" at the end is the one check name to require in branch protection.
+# The full guide, including every secret and variable to create, is docs/CICD.md.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+# The safe default for every job: read-only access to the repository. The one job that must write
+# (publish) asks for more on its own, so a bug or a hijacked action elsewhere cannot push anything.
+permissions:
+  contents: read
+
+# Only one run per branch/tag/PR at a time. A new push to a pull request cancels the old, now useless run.
+# main and release tags are never cancelled: a half-finished publish or deploy must be allowed to end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "22"
+  HELM_VERSION: v3.16.4
+  # Oldest Kubernetes API we validate the manifests against (the chart says it needs >= 1.27).
+  KUBERNETES_VERSION: 1.30.0
+  # Linters run as pinned Docker images, so CI and a laptop use the same version.
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.7
+  HADOLINT_IMAGE: hadolint/hadolint:v2.14.0
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.6.7
+
+defaults:
+  run:
+    # Explicit "bash" also turns on "-o pipefail": a failure on the left of a pipe fails the step.
+    shell: bash
+
+jobs:
+  # =================================================================================================
+  # STAGE 1 - checks. Cheap and fast; catches typos and mistakes before we spend minutes on builds.
+  # =================================================================================================
+  lint:
+    name: "1 Lint workflows, Dockerfiles, compose files"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: actionlint (workflow files)
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT_IMAGE" -color
+
+      - name: hadolint (Dockerfiles)
+        run: docker run --rm -v "$PWD:/work" -w /work "$HADOLINT_IMAGE" hadolint --config .hadolint.yaml server/Dockerfile web/Dockerfile
+
+      # "config -q" parses the file and checks every ${VARIABLE} resolves; it starts nothing.
+      # The deploy file refuses to load without POSTGRES_PASSWORD and DOMAIN, and its app service reads
+      # deploy/.env, so we give it a throwaway copy of the example (the copy is never committed).
+      - name: docker compose config (deploy and root)
+        env:
+          POSTGRES_PASSWORD: dummy-not-a-secret
+          DOMAIN: localhost
+        run: |
+          cp deploy/.env.example deploy/.env
+          docker compose -f deploy/docker-compose.yml config -q
+          docker compose -f deploy/docker-compose.yml --profile web config -q
+          CADDYFILE=Caddyfile.fullstack docker compose -f deploy/docker-compose.yml --profile web config -q
+          docker compose -f docker-compose.yml config -q
+
+  manifests:
+    name: "1 Validate Helm chart and Kubernetes manifests"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      # Fail loudly and early if the packaging folders are missing, rather than silently checking nothing.
+      - name: Packaging folders exist
+        run: |
+          missing=0
+          for path in deploy/helm/krikbuzz/Chart.yaml deploy/k8s/base/kustomization.yaml; do
+            if [ ! -f "$path" ]; then
+              echo "::error::$path is missing. The Helm chart (deploy/helm/krikbuzz) and the Kubernetes base (deploy/k8s/base) are required."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # Helm: lint with --strict (warnings fail), render to YAML, then check that YAML against the
+      # official Kubernetes API schemas. Any extra scenarios the chart wants tested (website on, external
+      # database, ingress on...) go in deploy/helm/krikbuzz/ci/*.yaml; each one is rendered as well.
+      - name: helm lint, helm template, kubeconform
+        run: |
+          kubeconform() {
+            docker run --rm -i "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version "$KUBERNETES_VERSION"
+          }
+          chart=deploy/helm/krikbuzz
+          shopt -s nullglob
+          scenarios=("")
+          for f in "$chart"/ci/*.yaml; do
+            scenarios+=("$f")
+          done
+          for values in "${scenarios[@]}"; do
+            args=()
+            if [ -n "$values" ]; then
+              args=(-f "$values")
+            fi
+            echo "::group::chart scenario: ${values:-defaults}"
+            helm lint --strict "$chart" "${args[@]}"
+            helm template krikbuzz "$chart" "${args[@]}" | kubeconform
+            echo "::endgroup::"
+          done
+
+      # The one-simulator rule is enforced by the chart itself. Prove it still is: asking for two
+      # replicas must make the render FAIL, with a message that mentions replicaCount.
+      - name: Chart refuses server.replicaCount > 1
+        run: |
+          if helm template krikbuzz deploy/helm/krikbuzz --set server.replicaCount=2 >/dev/null 2>replicas.err; then
+            echo "::error::The chart rendered with server.replicaCount=2. It must refuse (only one process may run the match simulator)."
+            exit 1
+          fi
+          grep -q "replicaCount" replicas.err || { cat replicas.err; echo "::error::The refusal message should mention replicaCount."; exit 1; }
+
+      # Kustomize: "kubectl kustomize" renders a folder of plain manifests (base, then each overlay).
+      - name: kustomize build and kubeconform
+        run: |
+          for dir in deploy/k8s/base deploy/k8s/overlays/*/; do
+            [ -f "$dir/kustomization.yaml" ] || continue
+            echo "::group::kustomize: $dir"
+            kubectl kustomize "$dir" | docker run --rm -i "$KUBECONFORM_IMAGE" -strict -summary -kubernetes-version "$KUBERNETES_VERSION"
+            echo "::endgroup::"
+          done
+
+  secrets-scan:
+    name: "1 Scan git history for leaked secrets"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: a secret deleted in a later commit is still public in the old commit.
+          fetch-depth: 0
+          persist-credentials: false
+      # Run the gitleaks image directly (its GitHub Action needs a paid licence for organisations).
+      # --redact keeps any finding out of the public log.
+      - name: gitleaks
+        run: docker run --rm -v "$PWD:/repo" "$GITLEAKS_IMAGE" git /repo --redact --verbose
+
+  dependencies:
+    name: "1 Dependencies (${{ matrix.project }})"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [server, web]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      # "npm ci" refuses to run if package.json and package-lock.json disagree: that is the lockfile check.
+      - name: npm ci (lockfile in sync with package.json)
+        run: npm ci --ignore-scripts
+      # Only production dependencies: a vulnerable test tool never reaches users.
+      - name: npm audit (high and critical)
+        run: npm audit --omit=dev --audit-level=high
+
+  # =================================================================================================
+  # STAGE 2 - test. Real tests against a real Postgres.
+  # =================================================================================================
+  test-server:
+    name: "2 Server tests"
+    needs: [lint, manifests, secrets-scan, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: krikbuzz
+          POSTGRES_PASSWORD: krikbuzz
+          POSTGRES_DB: krikbuzz_test
+        ports: ["5432:5432"]
+        # The job waits until this succeeds, so tests never start against a database still booting.
+        options: >-
+          --health-cmd "pg_isready -U krikbuzz"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://krikbuzz:krikbuzz@localhost:5432/krikbuzz_test
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      # tee keeps a copy of the output so it can be downloaded if the tests fail.
+      - name: npm test
+        run: npm test 2>&1 | tee test-output.log
+      - name: Keep the test output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-test-output
+          path: server/test-output.log
+          retention-days: 7
+
+  test-web:
+    name: "2 Website tests and build"
+    needs: [lint, manifests, secrets-scan, dependencies]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: npm test
+        run: npm test 2>&1 | tee test-output.log
+      - name: npm run build
+        run: npm run build 2>&1 | tee build-output.log
+      - name: Keep the test and build output
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-test-output
+          path: |
+            web/test-output.log
+            web/build-output.log
+          retention-days: 7
+
+  # =================================================================================================
+  # STAGE 3 - build. Build the real images, start them, prove they work, scan them.
+  # Nothing is pushed here ("push: false"), so a pull request can never publish anything.
+  # =================================================================================================
+  build:
+    name: "3 Build, smoke-test and scan images"
+    needs: [test-server, test-web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Only to upload scan results to the repository's "Security" tab. Harmless if that is unavailable.
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      # "load: true" puts the finished image into the local Docker so the next steps can run it.
+      # The gha cache stores layers between runs so unchanged layers are not rebuilt.
+      - name: Build server image
+        uses: docker/build-push-action@v7
+        with:
+          context: server
+          push: false
+          load: true
+          tags: krikbuzz-server:ci
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
+
+      - name: Build web image
+        uses: docker/build-push-action@v7
+        with:
+          context: web
+          push: false
+          load: true
+          tags: krikbuzz-web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      # Start Postgres and the server image exactly as production does (production mode, read-only
+      # file system, no extra Linux powers) and check the things users depend on.
+      - name: Smoke test - server image
+        run: |
+          set -euo pipefail
+          docker network create smoke
+          # A throwaway secret for this run only. Masked so it never shows up in the log.
+          jwt_secret="$(openssl rand -hex 20)"   # 40 characters
+          echo "::add-mask::$jwt_secret"
+          db_password="$(openssl rand -hex 12)"
+          echo "::add-mask::$db_password"
+
+          docker run -d --name smoke-db --network smoke \
+            -e POSTGRES_USER=krikbuzz -e POSTGRES_PASSWORD="$db_password" -e POSTGRES_DB=krikbuzz \
+            --health-cmd "pg_isready -U krikbuzz -d krikbuzz" --health-interval 2s --health-retries 30 \
+            postgres:16-alpine
+
+          # The server does not retry the database at start-up (it migrates on boot), so wait for Postgres.
+          for _ in $(seq 1 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' smoke-db)" = healthy ] && break
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' smoke-db)" = healthy ] || { echo "::error::Postgres never became healthy"; exit 1; }
+
+          docker run -d --name smoke-server --network smoke -p 3000:3000 \
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            -e NODE_ENV=production -e JWT_SECRET="$jwt_secret" \
+            -e DATABASE_URL="postgres://krikbuzz:${db_password}@smoke-db:5432/krikbuzz" \
+            krikbuzz-server:ci
+
+          # Wait for the image's own HEALTHCHECK to turn healthy (up to ~2 minutes).
+          status=starting
+          for _ in $(seq 1 60); do
+            status="$(docker inspect -f '{{.State.Health.Status}}' smoke-server)"
+            [ "$status" = healthy ] && break
+            [ "$(docker inspect -f '{{.State.Running}}' smoke-server)" = true ] || break
+            sleep 2
+          done
+          if [ "$status" != healthy ]; then
+            echo "::error::server container is '$status', not healthy"
+            docker logs smoke-server
+            exit 1
+          fi
+
+          # The judges' contract: exactly this body.
+          body="$(curl --fail --silent --show-error http://127.0.0.1:3000/api/health)"
+          if [ "$body" != '{"status":"ok"}' ]; then
+            echo "::error::/api/health returned: $body"
+            exit 1
+          fi
+          echo "/api/health OK"
+
+          # The match simulator is alive if the demo match has produced a ball within 15 seconds.
+          for _ in $(seq 1 15); do
+            if curl --fail --silent "http://127.0.0.1:3000/api/matches/demo/balls?since=0&limit=1" | jq -e '.balls | length >= 1' >/dev/null; then
+              echo "demo match has balls: simulator is alive"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::no ball for the demo match within 15 seconds"
+          docker logs smoke-server
+          exit 1
+
+      - name: Smoke test - web image
+        run: |
+          set -euo pipefail
+          # Same hardening as the compose file: read-only file system with writable /tmp and nginx cache.
+          docker run -d --name smoke-web -p 8080:8080 \
+            --read-only --tmpfs /tmp --tmpfs /var/cache/nginx --cap-drop ALL --security-opt no-new-privileges:true \
+            -e API_URL=https://api.example.test \
+            krikbuzz-web:ci
+
+          for _ in $(seq 1 30); do
+            curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null && break
+            sleep 1
+          done
+          [ "$(curl --fail --silent --show-error http://127.0.0.1:8080/healthz)" = ok ] || { echo "::error::/healthz did not return ok"; docker logs smoke-web; exit 1; }
+
+          # The start-up script must have turned API_URL into /config.js (this is what lets one image
+          # serve every environment).
+          config="$(curl --fail --silent --show-error http://127.0.0.1:8080/config.js)"
+          case "$config" in
+            *https://api.example.test*) echo "/config.js contains the API_URL" ;;
+            *) echo "::error::/config.js does not contain API_URL: $config"; docker logs smoke-web; exit 1 ;;
+          esac
+
+      - name: Show logs and clean up
+        if: always()
+        run: |
+          docker logs smoke-server 2>&1 | tail -n 40 || true
+          docker rm -f smoke-server smoke-web smoke-db >/dev/null 2>&1 || true
+          docker network rm smoke >/dev/null 2>&1 || true
+
+      # Trivy looks inside the images for known vulnerabilities. Fixable HIGH and CRITICAL ones fail the job
+      # ("ignore-unfixed" skips problems nobody has a patch for yet, since you cannot act on those).
+      # First pass only WRITES a report (exit-code 0) so the upload below always has something to send.
+      # Second pass is the real gate. Third/fourth: same for the web image.
+      - name: Trivy report - server
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: krikbuzz-server:ci
+          format: sarif
+          output: trivy-server.sarif
+          limit-severities-for-sarif: true
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Trivy report - web
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: krikbuzz-web:ci
+          format: sarif
+          output: trivy-web.sarif
+          limit-severities-for-sarif: true
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      # Code scanning is not available on every private repo (it needs GitHub Advanced Security) and
+      # forks/Dependabot get a read-only token. A failed upload must not fail the pipeline, so ONLY
+      # these upload steps are allowed to fail. The gate below is what decides pass/fail.
+      - name: Upload server scan to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: trivy-server.sarif
+          category: trivy-server
+
+      - name: Upload web scan to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
+        with:
+          sarif_file: trivy-web.sarif
+          category: trivy-web
+
+      - name: Trivy gate - server
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: krikbuzz-server:ci
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Trivy gate - web
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: krikbuzz-web:ci
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+  # =================================================================================================
+  # STAGE 4 - publish. Push to ghcr.io. Runs only for a push to the default branch or a v* tag,
+  # and only if stages 1-3 passed (needs: build). It is skipped on pull requests.
+  # =================================================================================================
+  publish:
+    name: "4 Publish images and Helm chart"
+    needs: build
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
+       startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The ONLY job allowed to write. packages: write = push to ghcr.io. id-token + attestations = sign
+    # the "this image was built by this workflow from this commit" proof (build provenance).
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      owner: ${{ steps.vars.outputs.owner }}
+      image_tag: ${{ steps.vars.outputs.image_tag }}
+      chart_version: ${{ steps.vars.outputs.chart_version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Work out names and versions
+        id: vars
+        run: |
+          set -euo pipefail
+          # ghcr.io image names must be lowercase, but the GitHub owner may contain capitals.
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          short="${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            # Helm only accepts semantic versions, so refuse odd tags now rather than half-publish.
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "::error::Release tags must look like v1.2.3 (or v1.2.3-rc.1); got '$tag'"
+              exit 1
+            fi
+            image_tag="$tag"
+            chart_version="${tag#v}"
+          else
+            image_tag="sha-${short}"
+            chart_version="0.0.0-sha.${short}"
+          fi
+          {
+            echo "owner=$owner"
+            echo "short=$short"
+            echo "image_tag=$image_tag"
+            echo "chart_version=$chart_version"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # metadata-action decides the tags and the OCI labels for us:
+      #   sha-1234567      every publish
+      #   main             the branch name (branch builds)
+      #   latest           only on the default branch
+      #   v1.2.3 and 1.2   only on a v1.2.3 tag
+      - name: Image tags and labels - server
+        id: meta-server
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ steps.vars.outputs.owner }}/krikbuzz-server
+          flavor: latest=false
+          tags: |
+            type=sha,format=short
+            type=ref,event=branch
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern=v{{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Image tags and labels - web
+        id: meta-web
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ steps.vars.outputs.owner }}/krikbuzz-web
+          flavor: latest=false
+          tags: |
+            type=sha,format=short
+            type=ref,event=branch
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern=v{{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      # This rebuilds the images that stage 3 tested. The layer cache makes it nearly instant and the
+      # Dockerfile and source are the same commit, so the content is the same.
+      # provenance + sbom attach a build record and a bill of materials to the image.
+      - name: Build and push server
+        id: push-server
+        uses: docker/build-push-action@v7
+        with:
+          context: server
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta-server.outputs.tags }}
+          labels: ${{ steps.meta-server.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
+
+      - name: Build and push web
+        id: push-web
+        uses: docker/build-push-action@v7
+        with:
+          context: web
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+
+      # A signed statement, stored next to the image, saying which commit and workflow built it.
+      - name: Attest provenance - server
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ steps.vars.outputs.owner }}/krikbuzz-server
+          subject-digest: ${{ steps.push-server.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest provenance - web
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ghcr.io/${{ steps.vars.outputs.owner }}/krikbuzz-web
+          subject-digest: ${{ steps.push-web.outputs.digest }}
+          push-to-registry: true
+
+      # The Helm chart is stored in the same registry (as an OCI artifact), under .../charts/krikbuzz.
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Package and push Helm chart
+        id: chart
+        env:
+          OWNER: ${{ steps.vars.outputs.owner }}
+          CHART_VERSION: ${{ steps.vars.outputs.chart_version }}
+          IMAGE_TAG: ${{ steps.vars.outputs.image_tag }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+          # app-version is the image tag, so the chart installs the images published in this same run.
+          helm package deploy/helm/krikbuzz --version "$CHART_VERSION" --app-version "$IMAGE_TAG" --destination "$RUNNER_TEMP/chart"
+          helm push "$RUNNER_TEMP/chart/krikbuzz-${CHART_VERSION}.tgz" "oci://ghcr.io/${OWNER}/charts" 2>&1 | tee "$RUNNER_TEMP/helm-push.log"
+          digest="$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/helm-push.log" | tail -n 1)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Job summary
+        env:
+          OWNER: ${{ steps.vars.outputs.owner }}
+          IMAGE_TAG: ${{ steps.vars.outputs.image_tag }}
+          CHART_VERSION: ${{ steps.vars.outputs.chart_version }}
+          SERVER_DIGEST: ${{ steps.push-server.outputs.digest }}
+          WEB_DIGEST: ${{ steps.push-web.outputs.digest }}
+          CHART_DIGEST: ${{ steps.chart.outputs.digest }}
+        run: |
+          {
+            echo "## Published"
+            echo
+            echo "| Artifact | Digest |"
+            echo "| --- | --- |"
+            echo "| \`ghcr.io/${OWNER}/krikbuzz-server\` | \`${SERVER_DIGEST}\` |"
+            echo "| \`ghcr.io/${OWNER}/krikbuzz-web\` | \`${WEB_DIGEST}\` |"
+            echo "| \`oci://ghcr.io/${OWNER}/charts/krikbuzz\` ${CHART_VERSION} | \`${CHART_DIGEST}\` |"
+            echo
+            echo "### Pull commands"
+            echo
+            echo '```sh'
+            echo "docker pull ghcr.io/${OWNER}/krikbuzz-server:${IMAGE_TAG}"
+            echo "docker pull ghcr.io/${OWNER}/krikbuzz-web:${IMAGE_TAG}"
+            echo "# exactly this build, immune to tag moves:"
+            echo "docker pull ghcr.io/${OWNER}/krikbuzz-server@${SERVER_DIGEST}"
+            echo "docker pull ghcr.io/${OWNER}/krikbuzz-web@${WEB_DIGEST}"
+            echo "helm pull oci://ghcr.io/${OWNER}/charts/krikbuzz --version ${CHART_VERSION}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # =================================================================================================
+  # STAGE 5 - deploy (optional). Each job stays off until you create its variable (see docs/CICD.md),
+  # so the pipeline is fully usable with no secrets at all. "environment: production" lets you add
+  # a manual approval in the repository settings before anything is deployed.
+  # =================================================================================================
+  deploy-vm:
+    name: "5 Deploy to the VM"
+    needs: publish
+    if: vars.DEPLOY_VM == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    # Only one deploy to production at a time, and never cancel one halfway.
+    concurrency:
+      group: deploy-production-vm
+      cancel-in-progress: false
+    steps:
+      - name: Set up SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # The VM's host key comes from a secret, and ssh is told to trust ONLY that key:
+          # this is what stops someone impersonating the VM and catching our key.
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Update containers on the VM
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_DEPLOY_PATH: ${{ vars.VM_DEPLOY_PATH }}
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          [ -n "$VM_DEPLOY_PATH" ] || { echo "::error::Repository variable VM_DEPLOY_PATH is not set"; exit 1; }
+          # %q quotes the values for the remote shell; the script itself arrives on stdin.
+          remote_args="$(printf '%q %q' "$VM_DEPLOY_PATH" "$IMAGE_TAG")"
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            "${VM_USER}@${VM_HOST}" "bash -s -- ${remote_args}" <<'REMOTE'
+          set -euo pipefail
+          deploy_path="$1"
+          tag="$2"
+          # Always run from deploy/ so compose finds its file, its .env and its project name.
+          cd "${deploy_path}/deploy"
+          KRIKBUZZ_TAG="$tag" docker compose pull
+          KRIKBUZZ_TAG="$tag" docker compose up -d --remove-orphans
+          # Remember the version in .env so that after a VM reboot compose starts this same version.
+          if grep -q '^KRIKBUZZ_TAG=' .env; then
+            sed -i "s|^KRIKBUZZ_TAG=.*|KRIKBUZZ_TAG=${tag}|" .env
+          else
+            echo "KRIKBUZZ_TAG=${tag}" >> .env
+          fi
+          docker compose ps
+          REMOTE
+
+      - name: Smoke test after deploy
+        if: vars.HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-all-errors "${HEALTH_URL%/}/api/health"
+          echo
+
+  deploy-k8s:
+    name: "5 Deploy to Kubernetes"
+    needs: publish
+    if: vars.DEPLOY_K8S == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy-production-k8s
+      cancel-in-progress: false
+    # packages: read so Helm can fetch the chart from ghcr.io even if the package is private.
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Only needed to read the optional values file (vars.HELM_VALUES_FILE) from the repository.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Helm upgrade
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+          OWNER: ${{ needs.publish.outputs.owner }}
+          IMAGE_TAG: ${{ needs.publish.outputs.image_tag }}
+          CHART_VERSION: ${{ needs.publish.outputs.chart_version }}
+          HELM_VALUES_FILE: ${{ vars.HELM_VALUES_FILE }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The cluster credentials are stored base64-encoded in one secret.
+          umask 077
+          printf '%s' "$KUBE_CONFIG_B64" | base64 -d > "$RUNNER_TEMP/kubeconfig"
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+
+          printf '%s' "$REGISTRY_TOKEN" | helm registry login ghcr.io --username "$REGISTRY_USER" --password-stdin
+
+          values_args=()
+          if [ -n "$HELM_VALUES_FILE" ]; then
+            [ -f "$HELM_VALUES_FILE" ] || { echo "::error::HELM_VALUES_FILE '$HELM_VALUES_FILE' not found in the repository"; exit 1; }
+            values_args=(-f "$HELM_VALUES_FILE")
+          fi
+
+          # --atomic: if the new version does not become ready within 5 minutes, Helm rolls back by itself.
+          helm upgrade --install krikbuzz "oci://ghcr.io/${OWNER}/charts/krikbuzz" \
+            --version "$CHART_VERSION" \
+            --namespace krikbuzz --create-namespace \
+            --set server.image.tag="$IMAGE_TAG" \
+            --set web.image.tag="$IMAGE_TAG" \
+            "${values_args[@]}" \
+            --atomic --timeout 5m
+
+      - name: Remove kubeconfig
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig"
+
+      - name: Smoke test after deploy
+        if: vars.HEALTH_URL != ''
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          curl --fail --silent --show-error --retry 10 --retry-delay 5 --retry-all-errors "${HEALTH_URL%/}/api/health"
+          echo
+
+  # =================================================================================================
+  # The single check to require in branch protection. It passes only if every job above that ran
+  # succeeded. Publish and deploy may be "skipped" (pull requests, deploy switched off): that is fine.
+  # =================================================================================================
+  pipeline-ok:
+    name: pipeline-ok
+    needs:
+      - lint
+      - manifests
+      - secrets-scan
+      - dependencies
+      - test-server
+      - test-web
+      - build
+      - publish
+      - deploy-vm
+      - deploy-k8s
+    # always(): run even when something above failed, otherwise this job would be "skipped" and a
+    # skipped required check can look like a pass.
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every required job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed=0
+          while IFS=$'\t' read -r job result; do
+            case "$job" in
+              publish|deploy-vm|deploy-k8s) allowed="success skipped" ;;
+              *) allowed="success" ;;
+            esac
+            if [[ " $allowed " == *" $result "* ]]; then
+              echo "ok      $job: $result"
+            else
+              echo "FAILED  $job: $result"
+              failed=1
+            fi
+          done < <(jq -r 'to_entries[] | [.key, .value.result] | @tsv' <<<"$NEEDS")
+          exit "$failed"
