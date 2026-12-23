@@ -140,6 +140,62 @@ jobs:
           fi
           grep -q "replicaCount" replicas.err || { cat replicas.err; echo "::error::The refusal message should mention replicaCount."; exit 1; }
 
+      # Other deployments depend on these value keys and resource names. Render with every one of them set and
+      # fail if one stops being honoured or is renamed. Placeholder values only (example.com style).
+      - name: Chart interface stays stable
+        run: |
+          set -euo pipefail
+          chart=deploy/helm/krikbuzz
+          out="$(helm template krikbuzz "$chart" \
+            --set server.image.repository=registry.example.com/app --set server.image.tag=t1 \
+            --set postgres.persistence.size=7Gi --set postgres.persistence.storageClassName=example-class \
+            --set ingress.enabled=true --set ingress.className=example-ingress --set ingress.host=app.example.com \
+            --set-string 'ingress.annotations.example\.com/key=v' \
+            --set networkPolicy.enabled=true \
+            --set-string 'networkPolicy.ingressControllerNamespaceLabels.example\.com/ns=ing' \
+            --set secrets.existingSecret=my-secret --set postgres.auth.existingSecret=my-db-secret --set postgres.auth.secretKey=my-db-key \
+            --set secrets.keys.jwtSecret=MY_JWT --set secrets.keys.adminEmails=MY_ADMINS)"
+          need() { grep -qF -- "$1" <<<"$out" || { echo "::error::the render no longer contains: $1"; exit 1; }; }
+          # values that must still be honoured
+          need 'image: "registry.example.com/app:t1"'
+          need 'storage: 7Gi'
+          need 'storageClassName: "example-class"'
+          need 'ingressClassName: "example-ingress"'
+          need 'host: "app.example.com"'
+          need 'example.com/key: v'
+          need 'example.com/ns: ing'
+          need 'name: my-secret'
+          need 'key: MY_JWT'
+          need 'key: MY_ADMINS'
+          need 'name: my-db-secret'
+          need 'key: my-db-key'
+          # resource names, the volume claim template and the update strategy, for release "krikbuzz"
+          defaults="$(helm template krikbuzz "$chart")"
+          has() { grep -qxF -- "$1" <<<"$defaults" || { echo "::error::the default render no longer contains the line: $1"; exit 1; }; }
+          has '  name: krikbuzz-server'
+          has '  name: krikbuzz-postgres'
+          has '  serviceName: krikbuzz-postgres'
+          has '    type: Recreate'
+          has '        name: data'
+          [ "$(grep -cx '  replicas: 1' <<<"$defaults")" = 2 ] || { echo "::error::the server and Postgres must each have exactly 1 replica"; exit 1; }
+          [ "$(grep -cx 'kind: StatefulSet' <<<"$defaults")" = 1 ] || { echo "::error::krikbuzz-postgres must stay a StatefulSet"; exit 1; }
+
+      # The admin emails may come from the Secret, optionally: the reference must be optional (a Secret without
+      # the key must still start) and must point at the Secret the operator supplied.
+      - name: ADMIN_EMAILS can come from the existing Secret, optionally
+        run: |
+          set -euo pipefail
+          chart=deploy/helm/krikbuzz
+          dep="$(helm template krikbuzz "$chart" -f "$chart/ci/existing-secret.yaml" --show-only templates/server-deployment.yaml)"
+          block="$(grep -A6 -- '- name: ADMIN_EMAILS' <<<"$dep")"
+          grep -q 'name: krikbuzz-example-secrets' <<<"$block" || { echo "::error::ADMIN_EMAILS does not read from secrets.existingSecret"; exit 1; }
+          grep -q 'key: ADMIN_EMAILS' <<<"$block" || { echo "::error::ADMIN_EMAILS key is not secrets.keys.adminEmails"; exit 1; }
+          grep -q 'optional: true' <<<"$block" || { echo "::error::the ADMIN_EMAILS reference must be optional"; exit 1; }
+          # and the ConfigMap value still reaches the pod for installs whose Secret has no such key
+          helm template krikbuzz "$chart" -f "$chart/ci/existing-secret.yaml" --show-only templates/server-configmap.yaml | grep -q 'ADMIN_EMAILS: "admin@example.com"'
+          # with your own Secret the chart creates no server Secret: only the Postgres one remains
+          [ "$(helm template krikbuzz "$chart" -f "$chart/ci/existing-secret.yaml" | grep -cx 'kind: Secret')" = 1 ] || { echo "::error::the chart created a Secret although secrets.existingSecret is set"; exit 1; }
+
       # Kustomize: "kubectl kustomize" renders a folder of plain manifests (base, then each overlay).
       - name: kustomize build and kubeconform
         run: |

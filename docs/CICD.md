@@ -70,6 +70,8 @@ stage 1 costs seconds, not a 10-minute image build.
 | helm template + kubeconform | The chart renders to manifests that the Kubernetes API would reject (wrong field names, wrong types). | 1 |
 | chart-install (real cluster) | A chart that renders fine but **does not work when installed**: pods that never become ready, an init container stuck forever, a server that crashes or freezes when its database restarts, a filesystem that is not really read-only. Found two real bugs in this project the first time it was run by hand. | 3 |
 | "chart refuses replicaCount > 1" | Someone weakened the guard that keeps the match simulator to one process. | 1 |
+| "chart interface stays stable" | A rename or removal of a value key, resource name, volume claim template or the `Recreate` strategy that other deployments depend on. The step renders the chart with every one of those keys set and checks the result. | 1 |
+| "ADMIN_EMAILS can come from the existing Secret" | The optional `ADMIN_EMAILS` Secret reference becoming required (a Secret without the key would then stop the server), or ignoring `secrets.existingSecret`. | 1 |
 | kustomize + kubeconform | Same as above for the plain manifests in `deploy/k8s`. | 1 |
 | gitleaks | A password, key or token committed to git, **including in old commits**. | 1 |
 | npm ci | `package.json` and `package-lock.json` disagree (someone edited one and not the other). | 1 |
