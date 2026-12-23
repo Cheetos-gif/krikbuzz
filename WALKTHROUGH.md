@@ -646,3 +646,77 @@ result is worth telling in the walkthrough, because the failure was useful.
    it from the image the right fix and not ignoring the finding?
 7. Why does the pipeline require one check called `pipeline-ok` instead of listing every job?
 8. What does it prove that I pulled the Helm chart back from the registry and checked its image tags?
+
+## Cluster day (Wed 23 Dec): installing it for real found three bugs
+
+Docker's disk image now lives on G: (C: went from 2.3 GB free to 17 GB), so I could finally create a real
+Kubernetes cluster (kind, "Kubernetes in Docker", v1.31) and install the **published** chart from ghcr.io into
+it. Every static check had passed. The real install found three bugs, in three different places.
+
+### Bug 1: the start-up wait that waited forever (chart)
+
+The server pod has an *init container* that waits for Postgres. It was stuck for six minutes printing
+`no attempt`. Postgres itself was healthy. The cause: the init container runs as user 1000 (we run everything
+non-root), but that user does not exist inside the Postgres image, so the Postgres client could not look up its
+own name and refused to even try. Fix: tell it the user (`pg_isready -U krikbuzz`). It is a good example of
+why "it renders and passes `kubeconform`" is not the same as "it works".
+
+### Bug 2: one dropped connection killed the server (server code)
+
+I deleted the database pod to see what would happen. The server **crashed**. Reproduced in 10 lines of Node:
+an idle connection in the pool was cut by Postgres, the pool emitted an `error` event, and in Node an `error`
+event with **no listener is fatal**. The same would have happened on your friend's VM any time Postgres
+restarted. Fix: one `pool.on('error', ...)` line that logs and carries on; the dead connection is replaced on
+the next query. A test cuts a real connection with `pg_terminate_backend` and proves the process survives (it
+fails with the line removed).
+
+### Bug 3: the match froze for minutes (server code)
+
+After fixing bug 2 the server survived but the **simulator stopped**. The log showed `connect ETIMEDOUT` to the
+database pod's *old* IP address: for a few seconds after a pod is replaced, cluster DNS still hands out the
+old address. And `pg` has **no connection timeout by default**, so it waited until the operating system gave up
+(over two minutes), and the simulator loop was waiting for it. Fixes:
+
+- the pool now gives up on a connection after 5 s and on a query after 15 s (and asks the database to cancel it);
+- TCP keep-alive is on, to notice a connection whose other end silently vanished;
+- if even the `ROLLBACK` fails, the connection is thrown away instead of being handed back to the pool;
+- on start-up the server **waits for the database** (30 tries, 2 s apart) instead of exiting at once, and then
+  fails loudly with a clear message if it never comes.
+
+Tests: a fake database that accepts connections and never answers must be given up on in 4 to 9 seconds
+(without the timeout the test **hangs until killed**, which is the bug), and a connection whose rollback fails
+must be destroyed.
+
+### The result
+
+With the final code in the cluster I took the database **completely away for 83 seconds**: no server restart,
+health checks stayed green, and when the database returned the match **resumed from the same ball (526 to
+531), with no gap**. (It took about 30 s to resume, mostly the cluster DNS remembering "no such host".)
+
+Also verified in the cluster: `helm test` passes; the server runs as user 1000 and the website as 101, both
+with a genuinely read-only filesystem; a `helm upgrade` that changes one setting replaces the server pod once
+and the match continues; `helm rollback` restores the old image and setting; uninstall keeps the data disk.
+
+### A trap I found in the process
+
+`helm uninstall` keeps the database disk but **deletes the generated password**, so a reinstall cannot log in
+(`28P01`, "password authentication failed"). `deploy/KUBERNETES.md` now has the three ways to handle it
+(wipe, save the password first, or choose the password yourself), and I proved the third: install with
+`--set postgres.auth.password=...`, uninstall, reinstall, and the database came back with all its balls
+(28 before, 39 after, first ball still number 1, none missing).
+
+### Making sure it stays fixed
+
+A new CI job, `chart-install`, creates a throwaway cluster on GitHub's machines and repeats the install, the
+health checks, the non-root check and the database outage on every push. `publish` now waits for it.
+
+### Practice questions (Cluster day)
+
+1. The init container printed `no attempt` while Postgres was healthy. What was the real cause, and why could
+   `kubeconform` never have found it?
+2. In Node, what happens when an `error` event has no listener, and how did that turn one dropped database
+   connection into a dead server?
+3. Why is "no connection timeout" dangerous for a program that must keep a match running, and what are the two
+   numbers we chose?
+4. `helm uninstall` kept the data but the reinstall could not log in. Why, and what are the three ways to avoid it?
+5. Why does `/api/health` deliberately not query the database?
