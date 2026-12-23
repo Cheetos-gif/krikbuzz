@@ -1,0 +1,7 @@
+# Settings for hadolint, the Dockerfile linter that runs in the CI/CD "checks" stage.
+# Anything not listed here is still enforced, and any warning fails the build.
+ignored:
+  # DL3018 wants `apk add tini=1.2.3-r0`. We deliberately do not: Alpine deletes old package versions
+  # from its mirrors, so a pinned version makes the image fail to build a few months later for no
+  # security benefit. The base image is already pinned to a major line and Trivy scans the result.
+  - DL3018
