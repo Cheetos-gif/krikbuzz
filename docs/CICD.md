@@ -6,7 +6,9 @@ deployed. Everything lives in one file: `.github/workflows/ci-cd.yml` (the workf
 
 > **Status (23 Dec 2026).** The whole pipeline has run successfully on GitHub for `main`, including the publish
 > stage: both images and the Helm chart were pushed to `ghcr.io/cheetos-gif/`, with build provenance attached,
-> and are readable without logging in. **Not yet exercised on GitHub:** the two deploy jobs (they are switched
+> and are readable without logging in. A job that installs the chart into a real throwaway Kubernetes cluster
+> (`chart-install`) also passes: install, `helm test`, non-root and read-only checks, and a database outage the
+> match rides out with no restart. **Not yet exercised on GitHub:** the two deploy jobs (they are switched
 > off until you set the variables below) and a `v*` release tag.
 >
 > Early runs also showed the vulnerability gate doing its job: it failed the build on high-severity findings

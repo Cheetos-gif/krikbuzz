@@ -590,7 +590,7 @@ passes `kubeconform` in 4 scenarios plus the plain manifests; `replicaCount=2` i
 
 - **Nothing ran on GitHub.** The account's Actions are blocked by a billing problem, so the pipeline,
   the GHCR push, the attestations and the deploy jobs are unproven until that is fixed.
-- **The chart has never been installed into a real cluster.** I tried; see the next section.
+- **The chart had not been installed into a real cluster when I wrote this.** That was done the same day (see "Cluster day" below) and found three bugs.
 - **Trivy** (the vulnerability scanner) could not download its database, so I do not know yet whether the images
   pass the HIGH/CRITICAL gate. The first CI run will tell us.
 
