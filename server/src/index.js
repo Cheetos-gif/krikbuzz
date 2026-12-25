@@ -29,12 +29,25 @@ if (!llm) console.warn('LLM_API_KEY not set: commentary, moderation, Ask and sum
 const moderator = createModerator({ llm, model: config.llm?.fastModel, perMinute: config.moderationPerMinute, perDay: config.moderationPerDay });
 const asker = createAsker({ pool, llm, model: config.llm?.smartModel, perMinute: config.askPerMinute, perDay: config.askPerDay });
 
-const server = http.createServer(createApp({ pool, config, moderator, asker }));
+let commentary; // created below, once the hub exists; the health route asks it for its counts
+const server = http.createServer(createApp({ pool, config, moderator, asker, commentaryStats: () => commentary?.stats() ?? null }));
 // The hub starts listening for balls first, so every ball is pushed before commentary or summaries start.
 const hub = createHub({ pool, server, maxPerIp: config.maxWsPerIp, trustProxy: config.trustProxy, clientIpHeader: config.clientIpHeader });
-const commentary = createCommentary({
-  pool, llm, model: config.llm?.fastModel, hasFans: (matchId) => hub.fanCount(matchId) > 0, perMinute: config.commentaryPerMinute, perDay: config.commentaryPerDay,
+commentary = createCommentary({
+  pool,
+  llm,
+  models: config.commentaryModels,
+  mode: config.commentaryMode,
+  hasFans: (matchId) => hub.fanCount(matchId) > 0,
+  perMinute: config.commentaryPerMinute,
+  perDay: config.commentaryPerDay,
 });
+for (const warning of config.warnings) console.warn(`config: ${warning}`);
+console.log(
+  llm && config.commentaryModels.length
+    ? `commentary: ${config.commentaryMode} mode, models ${config.commentaryModels.join(' then ')}, at most ${config.commentaryPerDay} AI calls a day and ${config.commentaryPerMinute} a minute per model, only while a fan is connected`
+    : 'commentary: template lines only (no AI key, or no commentary model is allowed to run)',
+);
 const summaries = createSummaries({ pool, llm, model: config.llm?.smartModel, perDay: config.summaryPerDay });
 commentary.start();
 summaries.start();

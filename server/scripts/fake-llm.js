@@ -4,19 +4,13 @@
 //   LLM_BASE_URL=http://127.0.0.1:4010/v1 LLM_API_KEY=local npm start
 // It answers from the prompt it is given, so its replies are grounded by construction.
 import http from 'node:http';
+import { truthfulLine } from '../test/fakeGroq.js';
 
 const port = Number(process.env.FAKE_LLM_PORT ?? 4010);
 
-// Commentary: one line built from the ball's own facts.
-function commentary(facts) {
-  const score = facts.score ?? '';
-  if (facts.wicket) return `Huge moment! ${facts.bowler} removes ${facts.batterOut}. ${score}.`;
-  if (facts.extraType === 'wide') return `Down the leg side from ${facts.bowler}, called wide. ${score}.`;
-  if (facts.runsOffTheBat === 6) return `${facts.batter} clears the rope off ${facts.bowler}! ${score}.`;
-  if (facts.runsOffTheBat === 4) return `Threaded through the field by ${facts.batter}. ${score}.`;
-  if (facts.runsOffTheBat === 0) return `${facts.bowler} ties ${facts.batter} down, no run. ${score}.`;
-  return `${facts.batter} works ${facts.bowler} away for ${facts.runsOffTheBat}. ${score}.`;
-}
+// Commentary: one line built from the ball's own facts. It is the same builder the tests use, and its lines
+// start with "Booth view:", so on screen you can tell an AI line from the built-in template at a glance.
+const commentary = truthfulLine;
 
 // Ask: answers only from the top scorer in the fact sheet, and refuses everything else, which is
 // what a well-behaved model should do.
@@ -50,7 +44,11 @@ function reply({ system, user }) {
     const mean = /\b(you|ur|u)\b.*\b(suck|useless|pathetic|idiot|loser|trash|quit|nobody likes)\b/i.test(user);
     return JSON.stringify(mean ? { allowed: false, reason: 'personal attack' } : { allowed: true, reason: 'fine' });
   }
-  if (/cricket commentator/i.test(system)) return commentary(JSON.parse(user));
+  if (/cricket commentator/i.test(system)) {
+    const facts = JSON.parse(user);
+    // "over" mode sends {balls:[{n,...}]} and wants a JSON list back; "ball" mode sends one ball and wants one line.
+    return Array.isArray(facts.balls) ? JSON.stringify(facts.balls.map(({ n, ...f }) => ({ n, line: commentary(f) }))) : commentary(facts);
+  }
   if (/finished cricket innings/i.test(system)) return summary(user);
   return ask(user);
 }

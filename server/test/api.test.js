@@ -32,6 +32,16 @@ describe('GET /api/health', () => {
     assert.equal(res.body.ai, 'fallback'); // no LLM key in tests; a deploy should report 'enabled'
     assert.ok(Math.abs(res.body.serverTime - Date.now()) < 5000);
   });
+
+  it('shows the AI commentary counts when the server has them, so it is easy to see the AI working', async () => {
+    const stats = { mode: 'over', lines: { ai: 12, template: 6 }, skipped: { 'no-fans': 6 }, models: {} };
+    const withStats = createApp({ pool, config: testConfig(), commentaryStats: () => stats });
+    const res = await request(withStats).get('/api/health/details').expect(200);
+    assert.deepEqual(res.body.commentary, stats);
+    const without = await request(app).get('/api/health/details').expect(200);
+    assert.equal('commentary' in without.body, false);
+    assert.deepEqual((await request(withStats).get('/api/health').expect(200)).body, { status: 'ok' }); // the contract body is untouched
+  });
 });
 
 describe('GET /api/matches', () => {

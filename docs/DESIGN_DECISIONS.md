@@ -99,7 +99,7 @@ For the rest, we give the AI a fact sheet that we built from the database. We te
    - The answer is at most 400 characters.
 5. **Limit the cost.** Identical questions about the same ball share one answer. A global budget (35 AI answers a day, 10 a minute) protects the free tier. When it runs out, fans still get the direct answers and the refusal.
 
-Commentary and innings summaries use the same number check. The AI sees only one ball's data for commentary. If the check fails, a built-in template writes the line instead.
+Commentary and innings summaries use the same number check. Commentary goes further: a line is saved only if it passes `checkLine` for the one ball it describes (see `server/src/services/commentaryCheck.js`). It must name that ball's batter or bowler, mention no other player or team, use only that ball's numbers (and the right runs and wickets next to the words "runs" and "wickets"), and claim no four, six, wicket, wide, no-ball, leg bye, single or dot ball unless the ball was one. A wicket line must name the batter who is out and the right way of getting out. If the check fails, the built-in template stays.
 
 ### Proof you can show
 
@@ -112,7 +112,7 @@ Commentary and innings summaries use the same number check. The AI sees only one
 
 - **The check proves that a number exists in our data. It does not prove that the number belongs to the right player.** Suppose the AI says "Rohan has 31" and 31 is Aarav's score. The check passes. This is why code answers most questions. Our tests do not cover this case, so treat it as an open gap.
 - The refusal filter uses word lists and patterns. A new phrasing may slip past it. The number and name checks still apply to the AI's answer.
-- The free tier allows about 100 requests a day for each model. At most 20 AI commentary lines are written a day, and only for wickets and boundaries. The other balls use the template. Most commentary is therefore template text.
+- The free tier allows about 100 requests a day for each model. Commentary has its own models, so it cannot use up Ask's allowance. In "over" mode (one call per finished over) the 90-calls-a-day default covers about 25 minutes of play a day on the first model. The second model adds its own allowance, whose size we did not measure. Outside that time, and whenever nobody is watching, lines come from the template.
 - Chat moderation fails open. If the AI is down or out of budget, the word list is the only filter.
 - Rate limits and the answer cache live in one process. They need Redis before we run two copies.
 
@@ -185,7 +185,9 @@ Each row names the decision, what we rejected, why we chose it, and what it cost
 | The role comes from the database on every request. The login token holds only the user id. | A role inside the token | Demoting an admin takes effect at once. A token cannot carry a role of its own. | One database read per request. |
 | Admins come only from the server's `ADMIN_EMAILS` | A field in the signup request | A user cannot make themselves an admin | You must edit the server's settings to add one. |
 | Every AI feature has a non-AI fallback | Failing when the AI is down | The match never stalls. A ball always gets a line. | Template text is plainer. |
-| AI calls have shared daily and per-minute budgets, ranked by value | One budget, or none | The free tier stays inside its limit. Ask comes first, commentary last. | Fewer AI lines. |
+| AI calls have shared daily and per-minute budgets, ranked by value | One budget, or none | The free tier stays inside its limit. Ask comes first. | Fewer AI lines. |
+| Commentary has its own models (`openai/gpt-oss-20b`, then `openai/gpt-oss-120b` after a 429) and its own limits, and writes a whole over per call | The same model as Ask, one call per ball, only wickets and boundaries | Commentary can never use up the allowance Ask and moderation rely on (the server drops a commentary model that clashes with theirs). One call per over makes a 100-a-day allowance cover 25 minutes of play, not 4. Every ball qualifies, but only while a fan is connected. | An over's AI lines arrive a few seconds after the over ends, replacing the template. `COMMENTARY_MODE=ball` (one call per ball) is there for a paid plan. |
+| An AI commentary line is saved only if it passes `checkLine` for **that ball** | Trusting the model, or only the number check | The line must name this ball's batter or bowler, no other player or team, no number that is not in the data, the right runs and wickets, and no four, six, wicket, wide, no-ball or leg bye unless the ball was one. In a real run the model wrote "bowled lbw" for an lbw and the check rejected exactly that line. | A good line is sometimes rejected, and the template stays. That costs nothing. |
 | The website is on Vercel, the backend is on a VM behind Caddy, and the same backend also serves the website | Only one of the two | Vercel is free and fast for the public site, and the backend address works as one link for page, API and socket (see the row below) | We need CORS for the Vercel copy, configurable URLs, and HTTPS on the VM. Browsers block `http://` and `ws://` from an HTTPS page. |
 | One website image reads its backend URLs when the container starts | URLs built into the image | One image serves every environment | A small `/config.js` file loads before the app. |
 | The server runs as one replica with `Recreate` | Rolling updates and scaling | Two simulators would double the match speed | Each update has a gap of a few seconds. |
@@ -203,11 +205,11 @@ Each row names the decision, what we rejected, why we chose it, and what it cost
 - We measured up to 3,000 fans on one laptop, not on the live link.
 - One 3,000-fan run failed and we did not prove the cause.
 - The number check does not prove a number belongs to the right subject.
-- Most commentary lines are templates, because of the AI free tier.
+- AI commentary covers only the time fans are watching, and a free plan (about 100 requests a day per model) covers about 25 minutes of that a day in "over" mode. The rest of the day shows template lines.
 - Chat moderation fails open.
 - Rate limits and the answer cache live in one process.
 - We have not tested the voice feature with a real microphone.
-- We have not run the load test against the live VM.
+- The live load test (`docs/evidence/load-test-live-2026-12-26.md`) lost and reordered nothing, but in each run one delivery arrived more than a second late. We did not find the cause.
 - A signup with an existing email returns 409. This shows that the account exists.
 - Login tokens last 24 hours and cannot be revoked.
 

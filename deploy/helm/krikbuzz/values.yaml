@@ -75,9 +75,15 @@ server:
     LLM_BASE_URL: "https://api.groq.com/openai/v1"
     LLM_MODEL_FAST: ""
     LLM_MODEL_SMART: ""
-    # Budget caps for AI calls (empty = server default).
+    # AI commentary has its own models and limits (it never uses the Ask and moderation models). Empty = server default.
+    # COMMENTARY_MODE: "over" (one call per finished over, the default) or "ball" (one call per ball, needs a paid plan).
+    COMMENTARY_MODE: ""
+    LLM_MODEL_COMMENTARY: ""            # default openai/gpt-oss-20b
+    LLM_MODEL_COMMENTARY_FALLBACK: ""   # default openai/gpt-oss-120b, used when the first answers 429
+    # Limits per model (defaults: over = 90 a day and 10 a minute, ball = 2000 a day and 40 a minute).
     COMMENTARY_LLM_PER_MIN: ""
     COMMENTARY_LLM_PER_DAY: ""
+    # Budget caps for the other AI calls (empty = server default).
     SUMMARY_LLM_PER_DAY: ""
     MODERATION_LLM_PER_MIN: ""
     MODERATION_LLM_PER_DAY: ""

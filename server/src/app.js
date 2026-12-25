@@ -30,6 +30,7 @@ export function createApp({
   asker = createAsker({ pool }),
   askLimiter = createSlidingWindowLimiter({ limit: ASK_LIMIT, windowMs: ASK_WINDOW_MS }),
   log = console,
+  commentaryStats = () => null, // set by index.js: how many commentary lines came from the AI and why the rest did not
 }) {
   const app = express();
   const site = createSite(config.webDir, log); // null unless WEB_DIR points at a built website
@@ -68,10 +69,12 @@ export function createApp({
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   // Says at a glance whether the AI key actually arrived, instead of it being discovered mid-demo
   // that every answer is a fallback.
-  app.get('/api/health/details', (req, res) =>
+  app.get('/api/health/details', (req, res) => {
+    const commentary = commentaryStats();
     // serverTime lets a load-test client work out its clock offset from ours, so latency is measured honestly.
-    res.json({ status: 'ok', ai: config.llm ? 'enabled' : 'fallback', simulator: process.env.RUN_SIMULATOR !== '0', serverTime: Date.now() }),
-  );
+    // `commentary` (when present) is how many AI and template lines were written, and why: counts only, no text.
+    res.json({ status: 'ok', ai: config.llm ? 'enabled' : 'fallback', simulator: process.env.RUN_SIMULATOR !== '0', serverTime: Date.now(), ...(commentary && { commentary }) });
+  });
   app.use('/api/auth', authRouter({ pool, config }));
   app.use('/api/matches', publicLimiter, matchesRouter({ pool, auth }));
   app.use('/api/matches', predictionsRouter({ pool, auth }));
