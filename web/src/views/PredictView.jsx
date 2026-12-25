@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { EmptyState } from '../components/ui.jsx';
 import { api, matchPath } from '../lib/api.js';
 import { openOvers, overNumber } from '../lib/format.js';
+import { useLive } from '../lib/useStore.js';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
 
-export function Leaderboard({ rows, userId }) {
+function LeaderboardRows({ rows, userId }) {
   if (rows.length === 0) {
     return <EmptyState title="No predictions yet">Be the first: pick a bucket for the next over.</EmptyState>;
   }
@@ -43,6 +44,9 @@ export function Leaderboard({ rows, userId }) {
   );
 }
 
+// Memoised: the rows only redraw when the standings change, not when the page around them re-renders.
+export const Leaderboard = memo(LeaderboardRows);
+
 function MyPredictions({ items }) {
   if (items.length === 0) return null;
   return (
@@ -72,11 +76,17 @@ function MyPredictions({ items }) {
   );
 }
 
-export function PredictView({ snap, auth, live, goAccount }) {
-  const { match, balls, leaderboard } = snap;
+export function PredictView({ auth, live, goAccount }) {
+  const oversPerSide = useLive((s) => s.match.overs);
+  const leaderboard = useLive((s) => s.leaderboard);
+  // openOvers only reads three fields of the newest ball. Reading them one by one means this screen re-renders
+  // when the open overs can change (about once an over), not on every ball.
+  const innings0 = useLive((s) => s.balls.at(-1)?.innings);
+  const lastOver = useLive((s) => s.balls.at(-1)?.over);
+  const inningsEnd = useLive((s) => s.balls.at(-1)?.inningsEnd);
   const { token, user } = auth;
-  const last = balls.at(-1);
-  const { innings, overs } = openOvers(last, match.overs);
+  const last = lastOver === undefined ? undefined : { innings: innings0, over: lastOver, inningsEnd };
+  const { innings, overs } = openOvers(last, oversPerSide);
 
   const [chosenOver, setChosenOver] = useState(null);
   const [bucket, setBucket] = useState('');
@@ -97,7 +107,7 @@ export function PredictView({ snap, auth, live, goAccount }) {
       .then((d) => setMine(d.predictions))
       .catch(() => {});
     return () => controller.abort();
-  }, [token, leaderboard, last?.innings]);
+  }, [token, leaderboard, innings0]);
 
   async function submit(e) {
     e.preventDefault();

@@ -30,14 +30,18 @@ export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud
     readAloudRef.current = readAloud;
   }, [readAloud]);
 
-  // Leaving the page stops the microphone and any voice that is still talking.
-  useEffect(
-    () => () => {
+  // The tabs stay mounted, so leaving this one is a HIDE, not an unmount. React runs an effect's cleanup when a
+  // tab is hidden and runs the effect again when it comes back, so this is where the microphone and any voice
+  // are stopped. `showingRef` also stops an answer that arrives after the fan has left from being read aloud.
+  const showingRef = useRef(false);
+  useEffect(() => {
+    showingRef.current = true;
+    return () => {
+      showingRef.current = false;
       voiceRef.current?.abort();
       stopSpeaking.current();
-    },
-    [],
-  );
+    };
+  }, []);
 
   async function ask(q) {
     const text = q.trim();
@@ -51,7 +55,7 @@ export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud
       const { answer, source } = await api(matchPath('/ask'), { method: 'POST', token, body: { question: text } });
       setHistory((h) => [{ id: crypto.randomUUID(), question: text, answer, source }, ...h].slice(0, 6));
       setQuestion('');
-      if (readAloudRef.current && canSpeak) {
+      if (readAloudRef.current && canSpeak && showingRef.current) {
         try {
           stopSpeaking.current = speech.speak(answer);
         } catch {

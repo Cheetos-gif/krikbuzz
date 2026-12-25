@@ -1,5 +1,6 @@
 import { EmptyState, Skeleton } from '../components/ui.jsx';
 import { ballSymbol, ballWords, chaseOf, formatRate, isNotable, oversLabel, runRate, teamName } from '../lib/format.js';
+import { useLive } from '../lib/useStore.js';
 
 const kindOf = (b) => (b.wicket ? 'wicket' : b.extraType ? 'extra' : b.batRuns === 6 ? 'six' : b.batRuns === 4 ? 'four' : 'plain');
 
@@ -39,11 +40,9 @@ function ScoreCard({ match, balls }) {
       </p>
       <p className="score-meta">
         <span>
-          Overs <strong>{oversLabel(last.legalBalls)}</strong> / {match.overs}
+          {oversLabel(last.legalBalls)} of {match.overs} overs
         </span>
-        <span>
-          Run rate <strong>{formatRate(rate)}</strong>
-        </span>
+        <span>Run rate {formatRate(rate)}</span>
       </p>
       {chase && (
         <p className="chase">
@@ -117,9 +116,12 @@ function BallFeed({ balls }) {
 // The demo match loops, so the newest summary can belong to the match that just ended. Say so.
 function SummaryCard({ summary, isCurrent }) {
   return (
-    <section className="card summary-card" aria-labelledby="sum-h">
+    <section className="card light on-light summary-card" aria-labelledby="sum-h">
       <h2 id="sum-h">
-        {isCurrent ? '' : 'Previous match: '}Innings {summary.innings} summary <span className="badge">{summary.source === 'ai' ? 'AI' : 'Auto'}</span>
+        <span>
+          {isCurrent ? '' : 'Previous match: '}Innings {summary.innings} summary
+        </span>
+        <span className="tag">{summary.source === 'ai' ? 'AI' : 'Auto'}</span>
       </h2>
       <p>{summary.summary}</p>
       <ul>
@@ -190,8 +192,10 @@ function Scorecard({ match }) {
   );
 }
 
-export function MatchView({ snap }) {
-  const { match, balls, summaries } = snap;
+export function MatchView() {
+  const match = useLive((s) => s.match);
+  const balls = useLive((s) => s.balls);
+  const summaries = useLive((s) => s.summaries);
   if (!match) return <Skeleton lines={4} label="Loading the match" />;
   if (balls.length === 0) {
     return <EmptyState title="Waiting for the first ball">The next delivery will appear here the moment it is bowled.</EmptyState>;

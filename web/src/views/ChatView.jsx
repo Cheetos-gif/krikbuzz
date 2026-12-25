@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, matchPath } from '../lib/api.js';
+import { useLive } from '../lib/useStore.js';
 
 const MAX = 280;
 
-export function ChatView({ snap, auth, live, goAccount }) {
+export function ChatView({ auth, live, goAccount }) {
+  const chat = useLive((s) => s.chat);
   const { token, user } = auth;
   const [text, setText] = useState('');
   const [error, setError] = useState(null);
@@ -12,12 +14,20 @@ export function ChatView({ snap, auth, live, goAccount }) {
   const [now, setNow] = useState(Date.now());
   const logRef = useRef(null);
   const stickToBottom = useRef(true);
+  const lastTop = useRef(0); // the list's own scroll position, written down as it scrolls
+
+  // The tabs stay mounted, and a hidden element forgets how far it was scrolled. When this tab comes back (the
+  // effect runs again) a reader who was part-way up the history is put back where they were.
+  useEffect(() => {
+    const el = logRef.current;
+    if (el && !stickToBottom.current) el.scrollTop = lastTop.current;
+  }, []);
 
   // Keep the newest message in view, but only if the reader was already at the bottom.
   useEffect(() => {
     const el = logRef.current;
     if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-  }, [snap.chat]);
+  }, [chat]);
 
   useEffect(() => {
     if (waitUntil <= Date.now()) return undefined;
@@ -66,7 +76,7 @@ export function ChatView({ snap, auth, live, goAccount }) {
         <h2 id="chat-h" className="sr-only">
           Messages
         </h2>
-        {snap.chat.length === 0 ? (
+        {chat.length === 0 ? (
           <p className="muted">No messages yet. Say something about the match.</p>
         ) : (
           <div
@@ -79,10 +89,11 @@ export function ChatView({ snap, auth, live, goAccount }) {
             aria-label="Chat messages"
             onScroll={(e) => {
               const el = e.currentTarget;
+              lastTop.current = el.scrollTop;
               stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
             }}
           >
-            {snap.chat.map((m) => (
+            {chat.map((m) => (
               <p className="msg" key={m.id}>
                 <b>{m.name}</b> {m.text}
               </p>
