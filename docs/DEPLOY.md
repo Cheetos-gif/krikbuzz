@@ -79,9 +79,11 @@ docker compose logs -f app # Ctrl-C to stop watching
   `docker compose up -d --build`.
 - `KRIKBUZZ_TAG` in `.env` chooses the version: `latest` (newest main), `sha-1a2b3c4` (one exact commit, best for
   repeatable deploys) or `v1.0.0` (a release).
-- To serve the **website from the same machine** as well (instead of Vercel), set
-  `CADDYFILE=Caddyfile.fullstack` in `.env` and start with `docker compose --profile web up -d`. One hostname
-  then serves both, so there is no CORS and no `VITE_*` setting to make.
+- The server image **already serves the website** on the same hostname (see "One link" below), so nothing extra is
+  needed for that. The older `CADDYFILE=Caddyfile.fullstack` with `docker compose --profile web up -d` still works
+  if you prefer the website to come from its own nginx container.
+- **The image is now built from the repository root** (`docker build -f server/Dockerfile .`) because it carries
+  the website too. `docker compose up -d --build` does this for you.
 
 The first start takes a few minutes while images download and the database is created.
 
@@ -102,6 +104,29 @@ npx wscat -c "wss://YOUR-HOSTNAME/ws?matchId=demo"
 ```
 
 A new ball should arrive about every 2.5 seconds. If `ai` says `fallback`, the `LLM_API_KEY` did not arrive.
+
+## One link for the website, the API and the live socket
+
+The **server image also contains the website**. Once the new image is running, the backend hostname serves all three:
+
+| Address | What answers |
+| --- | --- |
+| `https://YOUR-HOSTNAME/` | the website (any page address, such as `/predict`, opens it too) |
+| `https://YOUR-HOSTNAME/api/...` | the API (an unknown `/api` path is a JSON 404, never the website) |
+| `wss://YOUR-HOSTNAME/ws?matchId=demo&since=0` | the live socket |
+
+So **submit `https://YOUR-HOSTNAME` as the one link**: a test that uses it as its only base URL finds the API and the
+socket. The Vercel site keeps working as before and talks to the same backend. It cannot be the single link, because
+Vercel does not forward WebSockets.
+
+Nothing to configure: the image sets `WEB_DIR=/app/public`. To run an API-only server, unset `WEB_DIR`. Nothing
+in the stack uses `GET /` as a health check (Docker, Kubernetes and the chart all use `/api/health`), so serving
+the website there changes no probe. After updating, check it with:
+
+```sh
+curl -s https://YOUR-HOSTNAME/ | grep -o "<div id=\"root\">"   # the website
+curl -s https://YOUR-HOSTNAME/api/nope                              # {"error":"not found"}
+```
 
 ## 5. Tell the website where the backend is
 

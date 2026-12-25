@@ -1,9 +1,23 @@
 # syntax=docker/dockerfile:1
+#
+# BUILD FROM THE REPOSITORY ROOT:  docker build -f server/Dockerfile -t krikbuzz-server .
+# The image carries the built website as well as the server, so one address serves the page, /api and /ws.
+# That needs both folders (web/ and server/), which is why the build context is the root, not server/.
+
+# ---- build the website --------------------------------------------------------------------------
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci && npm cache clean --force
+COPY web/ ./
+# Built WITHOUT VITE_API_URL / VITE_WS_URL on purpose: this copy of the site talks to the address it is served
+# from. (The Vercel build sets those two variables and talks to the API host instead.)
+RUN npm run build
 
 # ---- install production dependencies only -------------------------------------------------------
 FROM node:22-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # ---- the image that runs ------------------------------------------------------------------------
@@ -18,14 +32,16 @@ RUN apk upgrade --no-cache \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 LABEL org.opencontainers.image.title="krikbuzz-server" \
-      org.opencontainers.image.description="Krikbuzz Live backend: API, WebSocket hub and match simulator" \
+      org.opencontainers.image.description="Krikbuzz Live: API, WebSocket hub, match simulator and the website" \
       org.opencontainers.image.source="https://github.com/Cheetos-gif/krikbuzz" \
       org.opencontainers.image.licenses="UNLICENSED"
-ENV NODE_ENV=production PORT=3000
+# WEB_DIR tells the server where the built website is. Unset it (or point it nowhere) for an API-only server.
+ENV NODE_ENV=production PORT=3000 WEB_DIR=/app/public
 WORKDIR /app
 COPY --from=deps --chown=node:node /app/node_modules ./node_modules
-COPY --chown=node:node package.json ./
-COPY --chown=node:node src ./src
+COPY --chown=node:node server/package.json ./
+COPY --chown=node:node server/src ./src
+COPY --from=web --chown=node:node /web/dist ./public
 # Runs as the unprivileged "node" user (uid 1000). The app writes nothing to disk, so the file system can
 # be mounted read-only.
 USER node

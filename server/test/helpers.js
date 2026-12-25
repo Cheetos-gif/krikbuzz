@@ -29,6 +29,7 @@ export const testConfig = (overrides = {}) => ({
   adminEmails: ['admin@example.com'],
   trustProxy: 0,
   clientIpHeader: '',
+  webDir: '',
   authRateMax: 1000,
   publicRateMax: 100000,
   corsOrigins: ['http://localhost:5173'],

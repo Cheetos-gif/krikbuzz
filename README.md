@@ -26,7 +26,8 @@ npm test                      # unit + API tests (uses TEST_DATABASE_URL)
 
 ## Packaging and delivery
 
-- Docker images: `server/Dockerfile`, `web/Dockerfile`. Published to `ghcr.io/cheetos-gif/krikbuzz-server` and `krikbuzz-web`.
+- Docker images: `server/Dockerfile` (build from the repo root: `docker build -f server/Dockerfile .`) and `web/Dockerfile`. Published to `ghcr.io/cheetos-gif/krikbuzz-server` and `krikbuzz-web`.
+- **One link:** the server image also contains the built website, so the backend address serves the page, `/api` and `/ws` (see [docs/DEPLOY.md](docs/DEPLOY.md)).
 - One machine: `deploy/docker-compose.yml` (Postgres, app, Caddy for HTTPS; optional website). See [docs/DEPLOY.md](docs/DEPLOY.md).
 - Kubernetes: Helm chart in `deploy/helm/krikbuzz` and plain manifests in `deploy/k8s`. See [deploy/KUBERNETES.md](deploy/KUBERNETES.md).
 - CI/CD: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml), explained in [docs/CICD.md](docs/CICD.md).

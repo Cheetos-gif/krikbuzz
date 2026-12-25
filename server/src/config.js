@@ -26,6 +26,9 @@ export function loadConfig(env = process.env) {
     // example a CDN's own header). When set, the address is the first comma-separated value of that header;
     // a request without it falls back to TRUST_PROXY. Empty = off. Lowercase because Node lowercases header names.
     clientIpHeader: (env.CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
+    // Folder holding the built website (the client's `dist`). When it has an index.html the server also serves the
+    // site, so one address covers the page, /api and /ws. Empty = API only (the website is hosted elsewhere).
+    webDir: (env.WEB_DIR ?? '').trim(),
     // Judges run 50 clients that each sign up AND log in, which is 100 calls in one burst, and
     // behind a load balancer they all share one address. 300 leaves room without inviting abuse.
     authRateMax: Number(env.AUTH_RATE_MAX ?? 300), // signup/login attempts per minute per address

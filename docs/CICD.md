@@ -247,7 +247,7 @@ Open the failed run (**Actions** tab), click the red job, open the red step. Fix
 | **dependencies**: npm ci | `package.json` and the lockfile disagree. | Run `npm install` in that folder and commit the updated `package-lock.json`. |
 | **dependencies**: npm audit | A production dependency has a HIGH or CRITICAL advisory. | `npm audit` shows the fix; usually `npm update <package>` or `npm audit fix`. Do not ignore it silently. |
 | **test-server / test-web** | A test fails. | Download the `server-test-output` / `web-test-output` artifact from the bottom of the run page, or read the step log. Run the test locally. |
-| **build**: image build | A Dockerfile instruction fails. | `docker build server` (or `web`) locally. |
+| **build**: image build | A Dockerfile instruction fails. | `docker build -f server/Dockerfile .` (the server image also builds the website, so build from the repo root) or `docker build web`. |
 | **build**: server smoke test | The image builds but does not work: not healthy, wrong health body, or no demo ball within 15 s. The step prints the container log. | Usual causes: `JWT_SECRET` rules changed, a new required environment variable, a migration failing. |
 | **build**: web smoke test | nginx did not start, or `/config.js` is wrong. | Check `web/docker/` and `docker logs` output in the step. |
 | **build**: Trivy gate | A fixable HIGH/CRITICAL vulnerability. The table names the package and the fixed version. | Rebuild to pick up a patched base image (re-run), bump the dependency, or update the base image tag (Dependabot does this weekly). |

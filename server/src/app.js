@@ -5,6 +5,7 @@ import { rateLimit } from 'express-rate-limit';
 import { createAuth } from './auth.js';
 import { originMatcher, useClientIpHeader } from './net.js';
 import { createSlidingWindowLimiter } from './ratelimit.js';
+import { createSite } from './site.js';
 import { aiRouter } from './routes/ai.js';
 import { authRouter } from './routes/auth.js';
 import { chatRouter } from './routes/chat.js';
@@ -28,13 +29,21 @@ export function createApp({
   limiter = createSlidingWindowLimiter({ limit: CHAT_LIMIT, windowMs: CHAT_WINDOW_MS }),
   asker = createAsker({ pool }),
   askLimiter = createSlidingWindowLimiter({ limit: ASK_LIMIT, windowMs: ASK_WINDOW_MS }),
+  log = console,
 }) {
   const app = express();
+  const site = createSite(config.webDir, log); // null unless WEB_DIR points at a built website
   // How many proxies sit in front of us; 1 behind a PaaS router, so rate limits see the real client.
   app.set('trust proxy', config.trustProxy);
   // Optional CLIENT_IP_HEADER: sets req.ip from that header. First, so every limiter below sees the same address.
   app.use(useClientIpHeader({ header: config.clientIpHeader, hops: config.trustProxy }));
-  app.use(helmet());
+  // The default policy plus two changes. connect-src names ws: and wss: because some browsers do not count a
+  // WebSocket to the page's own address as 'self'. And upgrade-insecure-requests is dropped: it would turn this
+  // server's own http addresses into https and break the website on a laptop; the proxy in front already does https.
+  const csp = helmet.contentSecurityPolicy.getDefaultDirectives();
+  csp['upgrade-insecure-requests'] = null; // null switches a default directive off; deleting it would not
+  csp['connect-src'] = ["'self'", 'ws:', 'wss:'];
+  app.use(helmet({ contentSecurityPolicy: { directives: csp } }));
   // The website lives on another origin (Vercel), so the browser needs our permission to call us.
   // Requests with no Origin header (curl, the judges' scripts, server-to-server) are always allowed.
   const allowed = originMatcher(config.corsOrigins);
@@ -53,8 +62,9 @@ export function createApp({
   });
   // The brief fixes this body exactly, so nothing extra goes in it: a judge test may compare the
   // whole object. Deployment details live on /api/health/details instead.
-  // A bare address answers too, so a host or uptime probe on / sees a healthy service.
-  app.get('/', (req, res) => res.json({ name: 'krikbuzz', status: 'ok' }));
+  // Without a website to serve, a bare address answers with a small status, so a host or uptime probe on / still
+  // sees a healthy service. (With a website, / is the website, which is also a 200.)
+  if (!site) app.get('/', (req, res) => res.json({ name: 'krikbuzz', status: 'ok' }));
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   // Says at a glance whether the AI key actually arrived, instead of it being discovered mid-demo
   // that every answer is a fallback.
@@ -69,6 +79,9 @@ export function createApp({
   app.use('/api/matches', aiRouter({ pool, auth, asker, askLimiter }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'not found' }));
+  // The website comes AFTER every /api route and the /api 404 above, so it can never answer an /api address.
+  if (site) app.use(site);
+  app.use((req, res) => res.status(404).json({ error: 'not found' }));
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, ...err.extra });
