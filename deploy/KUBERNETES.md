@@ -99,7 +99,8 @@ rejected immediately by `values.schema.json`.
 | `server.config.TRUST_PROXY` | `"1"` | Proxies in front of the server. `0` if you expose the Service directly. |
 | `server.config.CLIENT_IP_HEADER` | empty (off) | Header that carries the client address (see below). |
 | `server.config.MATCH_OVERS`, `BALL_INTERVAL_MS`, `RUN_SIMULATOR` | `10`, `2500`, `1` | The demo match. |
-| `server.config.LLM_BASE_URL`, `LLM_MODEL_*`, `*_LLM_PER_*` | see file | AI provider and its budget caps. |
+| `server.config.LLM_BASE_URL`, `LLM_MODEL_FAST`, `LLM_MODEL_SMART`, `ASK_/MODERATION_/SUMMARY_LLM_PER_*` | see file | AI provider, the models for Ask, moderation and summaries, and their budget caps. |
+| `server.config.COMMENTARY_MODE`, `LLM_MODEL_COMMENTARY`, `LLM_MODEL_COMMENTARY_FALLBACK`, `COMMENTARY_LLM_PER_DAY` / `_PER_MIN` | `over`, `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, 90 / 10 | AI commentary: one call per finished over (`ball` = one call per ball, paid plan). Its own models and limits (per model), never the Ask models. Empty = default. |
 | `secrets.llmApiKey` | empty | AI provider key (stored in a Secret). Empty = built-in fallbacks. |
 | `secrets.jwtSecret` | generated | Login signing key, 32+ characters. Leave empty to generate. |
 | `secrets.existingSecret` | empty | Use a Secret you created instead (see below). |

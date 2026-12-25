@@ -45,17 +45,21 @@ for (let i = 0; i < 3; i++) balls.push(await bowlBall(pool, MATCH, rng));
 
 // ---- commentary ----
 say();
-say('## Commentary (one line per ball)');
-const commentary = createCommentary({ pool, llm, model: config.llm?.fastModel, perMinute: 1000, maxConcurrent: 4 });
+say(`## Commentary (${config.commentaryMode} mode; models ${config.commentaryModels.join(' then ') || 'none'})`);
+const commentary = createCommentary({
+  pool, llm, models: config.commentaryModels, mode: config.commentaryMode, perMinute: config.commentaryPerMinute, perDay: config.commentaryPerDay, maxConcurrent: 4,
+});
+const outcomes = [];
+for (const b of balls) outcomes.push(...(await (await commentary.handleBall(b)).done)); // a template shows at once; an AI line replaces it
+const stored = new Map((await pool.query('SELECT seq, commentary FROM balls WHERE match_id = $1', [MATCH])).rows.map((r) => [r.seq, r.commentary]));
 const counts = { ai: 0, template: 0 };
-const samples = [];
-for (const b of balls) {
-  const { text, source } = await commentary.handleBall(b);
-  counts[source]++;
-  if (samples.length < 6) samples.push(`- (${source}) ball ${b.seq}: ${text}`);
+const why = {};
+for (const o of outcomes) {
+  counts[o.source]++;
+  if (o.reason) why[o.reason] = (why[o.reason] ?? 0) + 1;
 }
-say(`- ${balls.length} balls: ${counts.ai} AI lines accepted, ${counts.template} template lines (quiet balls are left to the template on purpose; the rest means the AI was down, over budget, or its line failed the number check)`);
-samples.forEach((s) => say(s));
+say(`- ${balls.length} balls: ${counts.ai} AI lines accepted, ${counts.template} kept the template${Object.keys(why).length ? ` (${Object.entries(why).map(([r, n]) => `${r}: ${n}`).join(', ')})` : ''}`);
+outcomes.filter((o) => o.source === 'ai').slice(0, 6).forEach((o) => say(`- (ai) ball ${o.seq}: ${stored.get(o.seq)}`));
 
 // ---- ask the match ----
 say();

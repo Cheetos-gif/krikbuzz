@@ -353,7 +353,8 @@ jobs:
       - name: Build server image
         uses: docker/build-push-action@v7
         with:
-          context: server
+          context: .
+          file: server/Dockerfile
           push: false
           load: true
           tags: krikbuzz-server:ci
@@ -421,6 +422,16 @@ jobs:
             exit 1
           fi
           echo "/api/health OK"
+
+          # One link for everything: / is the website (HTML), an unknown /api path is a JSON 404, and the website's
+          # own files are served. The browser build in this image talks to the address it is served from.
+          home="$(curl --fail --silent --show-error http://127.0.0.1:3000/)"
+          grep -q '<div id="root">' <<<"$home" || { echo "::error::GET / is not the website: ${home:0:200}"; exit 1; }
+          [ "$(curl --silent -o /dev/null -w '%{http_code} %{content_type}' http://127.0.0.1:3000/api/nope)" = "404 application/json; charset=utf-8" ] \
+            || { echo "::error::an unknown /api path must be a JSON 404"; exit 1; }
+          script="$(grep -o '/assets/[^"]*\.js' <<<"$home" | head -1)"
+          curl --fail --silent --head "http://127.0.0.1:3000${script}" | grep -qi 'immutable' || { echo "::error::the built script ${script} is not served with long caching"; exit 1; }
+          echo "website, /api 404 and assets OK"
 
           # The match simulator is alive if the demo match has produced a ball within 15 seconds.
           for _ in $(seq 1 15); do
@@ -547,7 +558,8 @@ jobs:
       - name: Build server image
         uses: docker/build-push-action@v7
         with:
-          context: server
+          context: .
+          file: server/Dockerfile
           push: false
           load: true
           tags: krikbuzz-server:ci
@@ -744,7 +756,8 @@ jobs:
         id: push-server
         uses: docker/build-push-action@v7
         with:
-          context: server
+          context: .
+          file: server/Dockerfile
           push: true
           platforms: linux/amd64
           tags: ${{ steps.meta-server.outputs.tags }}

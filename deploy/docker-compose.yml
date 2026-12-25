@@ -31,7 +31,8 @@ services:
   app:
     image: ghcr.io/cheetos-gif/krikbuzz-server:${KRIKBUZZ_TAG:-latest}
     build:
-      context: ../server
+      context: ..
+      dockerfile: server/Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:

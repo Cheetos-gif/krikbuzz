@@ -1,0 +1,18 @@
+# Used by `docker build -f server/Dockerfile .` (the build context is the repository root).
+# Keeps the context small and keeps secrets and local files out of the image.
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+.chrome-test-profile
+docs
+deploy
+server/test
+server/scripts
+web/src/test

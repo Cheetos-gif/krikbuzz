@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { hashPassword } from '../src/auth.js';
 import { resetDb, testConfig, testPool } from './helpers.js';
 
 let pool;
@@ -45,6 +46,29 @@ describe('signup', () => {
     await signup({ ...fan, name: '   ' }).expect(400);
     await signup({ email: fan.email }).expect(400);
     await signup({ ...fan, password: 12345678 }).expect(400);
+  });
+
+  it('needs at least 6 characters for a new password, and says so', async () => {
+    for (const short of ['12345', 'abc', 'pass', 'five5']) {
+      const res = await signup({ ...fan, password: short }).expect(400);
+      assert.equal(res.body.error, 'password must be 6 to 72 characters', short);
+    }
+    await signup({ ...fan, password: '123456' }).expect(200); // exactly 6 is allowed
+  });
+
+  it('still stops a password that is too long for bcrypt to use', async () => {
+    await signup({ ...fan, password: 'x'.repeat(73) }).expect(400);
+    await signup({ ...fan, email: 'long@example.com', password: 'x'.repeat(72) }).expect(200);
+  });
+
+  it('an account made when the minimum was 4 can still log in', async () => {
+    // Created straight in the database, the way an old account exists, because signup no longer accepts this.
+    await pool.query('INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)', [
+      'old@example.com', await hashPassword('abcd'), 'Old Fan', 'fan',
+    ]);
+    const res = await request(app).post('/api/auth/login').send({ email: 'old@example.com', password: 'abcd' }).expect(200);
+    assert.ok(res.body.token);
+    await request(app).post('/api/auth/login').send({ email: 'old@example.com', password: 'abce' }).expect(401);
   });
 
   it('only makes admins from the server-side ADMIN_EMAILS list, never from the request', async () => {
@@ -138,8 +162,8 @@ describe('rate limit headroom for the judges 50-client run', () => {
     const codes = [];
     for (let i = 0; i < 50; i++) {
       const email = `judge${i}@example.com`;
-      codes.push((await request(app50).post('/api/auth/signup').send({ email, password: 'pass', name: `Fan ${i}` })).status);
-      codes.push((await request(app50).post('/api/auth/login').send({ email, password: 'pass' })).status);
+      codes.push((await request(app50).post('/api/auth/signup').send({ email, password: 'pass1234', name: `Fan ${i}` })).status);
+      codes.push((await request(app50).post('/api/auth/login').send({ email, password: 'pass1234' })).status);
     }
     assert.equal(codes.filter((c) => c === 429).length, 0, 'no client should be rate limited');
     assert.deepEqual([...new Set(codes)], [200]);

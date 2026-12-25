@@ -15,7 +15,7 @@
 import { WebSocketServer } from 'ws';
 import { bus } from './bus.js';
 import { clientIp } from './net.js';
-import { MAX_PAGE, ballsSince } from './store.js';
+import { REPLAY_PAGE, ballsSince } from './store.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_BUFFERED_BYTES = 1_000_000; // a fan this far behind is dropped; they reconnect and replay
@@ -129,13 +129,13 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
       // Only read the database when there is something to replay. A fan who just connected live-only is
       // already at the newest ball, so a burst of connections costs no replay queries at all.
       if (fan.lastSeq < fan.newestSeq) {
-        let page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
-        while (page.length === MAX_PAGE) {
+        let page = await ballsSince(pool, fan.matchId, fan.lastSeq, REPLAY_PAGE);
+        while (page.length === REPLAY_PAGE) {
           for (const ball of page) {
             if (fan.ws.readyState !== fan.ws.OPEN) return;
             send(fan, JSON.stringify(ball), ball.seq);
           }
-          page = await ballsSince(pool, fan.matchId, fan.lastSeq, MAX_PAGE);
+          page = await ballsSince(pool, fan.matchId, fan.lastSeq, REPLAY_PAGE);
         }
         for (const ball of page) {
           if (fan.ws.readyState !== fan.ws.OPEN) return;

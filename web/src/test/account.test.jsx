@@ -52,4 +52,35 @@ describe('sign in form', () => {
     await user.click(screen.getByRole('button', { name: 'Create an account' }));
     expect(screen.getByLabelText('Name')).toBeInTheDocument();
   });
+
+  it('asks for at least 6 characters when creating an account, and says so in the hint', async () => {
+    const { user, store } = setup();
+    await user.click(screen.getByRole('button', { name: 'Create an account' }));
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 6 characters.');
+    await user.type(screen.getByLabelText('Name'), 'Asha');
+    await user.type(screen.getByLabelText('Email'), 'asha@example.com');
+    await user.type(screen.getByLabelText('Password'), 'abc12'); // 5
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByText('Use at least 6 characters.')).toBeInTheDocument();
+    expect(store.signup).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Password'), '3'); // now 6
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(store.signup).toHaveBeenCalledWith('Asha', 'asha@example.com', 'abc123');
+  });
+
+  it('lets an existing account with a short old password sign in', async () => {
+    const { user, store } = setup();
+    await user.type(screen.getByLabelText('Email'), 'old@example.com');
+    await user.type(screen.getByLabelText('Password'), 'abcd'); // made when the minimum was 4
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(store.login).toHaveBeenCalledWith('old@example.com', 'abcd');
+  });
+
+  it('still needs something typed in the password box to sign in', async () => {
+    const { user, store } = setup();
+    await user.type(screen.getByLabelText('Email'), 'old@example.com');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('Enter your password.')).toBeInTheDocument();
+    expect(store.login).not.toHaveBeenCalled();
+  });
 });
