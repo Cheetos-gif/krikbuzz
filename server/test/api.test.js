@@ -98,7 +98,57 @@ describe('GET /api/matches/:id/balls', () => {
     await bowlMany(12);
     const res = await request(app).get('/api/matches/demo/balls?limit=9999').expect(200);
     assert.equal(res.body.balls.length, 12);
-    assert.equal(res.body.more, false); // 12 < the 500-row cap, so there is nothing to page on to
+    assert.equal(res.body.more, false); // 12 < the 2,000-ball cap, so there is nothing to page on to
+  });
+
+  describe('with a long history (2,100 balls)', () => {
+    // One SQL statement writes 2,100 balls: far quicker than bowling them. Only seq matters here.
+    beforeEach(async () => {
+      await pool.query(
+        `INSERT INTO balls (match_id, seq, cycle, innings, batting_team, over_no, ball_in_over, legal, batter, non_striker, bowler,
+                            bat_runs, extras, runs, wicket, score_runs, score_wickets, legal_balls)
+         SELECT 'demo', s, 1, 1, 'a', (s - 1) / 6, ((s - 1) % 6) + 1, true, 'A', 'B', 'C', 0, 0, 0, false, 0, 0, s
+           FROM generate_series(1, 2100) AS s`,
+      );
+      await pool.query("UPDATE matches SET last_seq = 2100 WHERE id = 'demo'");
+    });
+
+    it('returns up to 2,000 balls in one request, and says there are more', async () => {
+      const res = await request(app).get('/api/matches/demo/balls?since=0').expect(200);
+      assert.equal(res.body.balls.length, 2000);
+      assert.equal(res.body.balls[0].seq, 1);
+      assert.equal(res.body.balls.at(-1).seq, 2000);
+      assert.equal(res.body.more, true);
+      assert.equal(res.body.nextSince, 2000);
+    });
+
+    it('an explicit limit of 2000 is allowed, and anything larger is held to 2000', async () => {
+      assert.equal((await request(app).get('/api/matches/demo/balls?since=0&limit=2000').expect(200)).body.balls.length, 2000);
+      assert.equal((await request(app).get('/api/matches/demo/balls?since=0&limit=5000').expect(200)).body.balls.length, 2000);
+    });
+
+    it('following nextSince until more is false returns every ball once, in order', async () => {
+      const seen = [];
+      let since = 0;
+      let more = true;
+      let pages = 0;
+      while (more) {
+        const res = await request(app).get(`/api/matches/demo/balls?since=${since}`).expect(200);
+        seen.push(...res.body.balls.map((b) => b.seq));
+        since = res.body.nextSince;
+        more = res.body.more;
+        pages += 1;
+        assert.ok(pages < 10, 'paging must end');
+      }
+      assert.equal(pages, 2);
+      assert.deepEqual(seen, Array.from({ length: 2100 }, (_, i) => i + 1));
+    });
+
+    it('a client that asks for everything after a ball 1,500 back gets it in ONE request', async () => {
+      const res = await request(app).get('/api/matches/demo/balls?since=600').expect(200);
+      assert.equal(res.body.balls.length, 1500);
+      assert.equal(res.body.more, false);
+    });
   });
 });
 

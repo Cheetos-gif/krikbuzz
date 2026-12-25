@@ -3,7 +3,14 @@ import { TEAMS } from './sim/teams.js';
 
 // The demo match never ends, so the balls table grows by ~34,500 rows a day. Every read of it is
 // paged: an unbounded `since=0` would otherwise pull the whole history for every fan at once.
-export const MAX_PAGE = 500;
+//
+// MAX_PAGE is the most balls ONE HTTP request (GET /api/matches/:id/balls) returns. 2,000 is about 80 minutes of
+// play (one ball every 2.5 s), about 0.9 MB of JSON. A client that is further behind follows `nextSince` while
+// `more` is true. It is not unlimited on purpose: after a day the match has tens of thousands of balls.
+export const MAX_PAGE = 2000;
+// A reconnecting fan's replay over the WebSocket is sent in smaller pages, so many fans catching up at the same
+// moment do not each hold a 2,000-row result in memory.
+export const REPLAY_PAGE = 500;
 
 export function rowToBall(r) {
   return {
