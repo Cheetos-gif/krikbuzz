@@ -84,10 +84,32 @@ const teamIn = (tokens) => {
   const found = new Set(tokens.filter((t) => teamTokens.has(t)).map((t) => teamTokens.get(t)));
   return found.size === 1 ? [...found][0] : null;
 };
-const inningsScope = (facts, tokens) => {
-  if (has(tokens, 'first', '1st')) return facts.innings.filter((i) => i.innings === 1);
-  if (has(tokens, 'second', '2nd')) return facts.innings.filter((i) => i.innings === 2);
-  return facts.innings;
+const possessive = (name) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
+// Which part of the match a question is about, and how to say it in the answer:
+//   "this" / "current" innings -> the innings being played now          ("in this innings")
+//   "first" / "second" innings -> that innings                          ("in the first innings")
+//   a team name                -> the innings that team batted           ("in Chennai Chargers' innings");
+//                                 for a bowler question, the innings it bowled ("for Chennai Chargers")
+//   nothing                    -> the whole match so far                 ("in the match so far")
+// `none` is what to say when that part has not started.
+const scopeOf = (facts, tokens, role = 'batting') => {
+  const all = facts.innings;
+  if (has(tokens, 'first', '1st')) return { list: all.filter((i) => i.innings === 1), label: 'in the first innings', none: 'The first innings has not started yet.' };
+  if (has(tokens, 'second', '2nd')) return { list: all.filter((i) => i.innings === 2), label: 'in the second innings', none: 'The second innings has not started yet.' };
+  if (has(tokens, 'innings', 'inning') && has(tokens, 'this', 'current', 'currently', 'ongoing')) {
+    const now = currentInnings(facts);
+    return { list: now ? [now] : [], label: 'in this innings', none: NOT_STARTED };
+  }
+  const team = teamIn(tokens);
+  if (team) {
+    const bowling = role === 'bowling';
+    return {
+      list: all.filter((i) => (bowling ? i.bowlingTeam : i.battingTeam) === team),
+      label: bowling ? `for ${team}` : `in ${possessive(team)} innings`,
+      none: `${team} have not ${bowling ? 'bowled' : 'batted'} yet.`,
+    };
+  }
+  return { list: all, label: 'in the match so far', none: NOT_STARTED };
 };
 const currentInnings = (facts) => facts.innings.find((i) => i.status === 'in progress') ?? facts.innings.at(-1);
 const scoreLine = (i) =>
@@ -122,8 +144,11 @@ const HANDLERS = [
   function chase(t, f) {
     if (!has(t, 'target', 'required', 'need', 'needs', 'needed', 'chase', 'chasing', 'chased')) return null;
     const c = f.chase;
-    if (!c) return 'There is no target yet: the first innings is still being played.';
-    return `${c.battingTeam} need ${plural(c.runsNeeded, 'more run')} to reach the target of ${c.target}, with ${plural(c.ballsLeft, 'ball')} left (required rate ${c.requiredRate ?? 'n/a'}).`;
+    // "the score and the required run rate" asks for BOTH: give the score of the innings being played, then the chase.
+    // ("required run rate" or "target" alone is only about the chase.)
+    const head = has(t, 'score', 'scores', 'scoreboard', 'scored') ? `${scoreLine(currentInnings(f))} ` : '';
+    if (!c) return `${head}There is no target yet: the first innings is still being played.`;
+    return `${head}${c.battingTeam} need ${plural(c.runsNeeded, 'more run')} to reach the target of ${c.target}, with ${plural(c.ballsLeft, 'ball')} left (required rate ${c.requiredRate ?? 'n/a'}).`;
   },
   function player(t, f) {
     const name = playerIn(t);
@@ -133,33 +158,35 @@ const HANDLERS = [
   function topScorer(t, f) {
     const asks = (has(t, 'top', 'highest', 'best', 'leading') && has(t, 'scorer', 'scorers', 'batter', 'batsman', 'batsmen')) || (has(t, 'most') && has(t, 'runs'));
     if (!asks) return null;
-    const scope = inningsScope(f, t);
-    const best = scope.map((i) => ({ ...i.topScorer, team: i.battingTeam })).filter((x) => x.name).sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
-    return best ? `${best.name} (${best.team}) is the top scorer with ${plural(best.runs, 'run')} off ${plural(best.balls, 'ball')}.` : NOT_STARTED;
+    const scope = scopeOf(f, t);
+    const best = scope.list.map((i) => ({ ...i.topScorer, team: i.battingTeam })).filter((x) => x.name).sort((a, b) => b.runs - a.runs || a.balls - b.balls)[0];
+    return best ? `${best.name} (${best.team}) is the top scorer ${scope.label} with ${plural(best.runs, 'run')} off ${plural(best.balls, 'ball')}.` : scope.none;
   },
   function bestBowler(t, f) {
     const asks = (has(t, 'best', 'top', 'leading') && has(t, 'bowler', 'bowlers', 'taker')) || (has(t, 'most') && has(t, 'wickets', 'wicket'));
     if (!asks) return null;
-    const scope = inningsScope(f, t);
-    const best = scope.map((i) => ({ ...i.bestBowler, team: i.bowlingTeam })).filter((x) => x.name).sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded)[0];
-    return best ? `${best.name} (${best.team}) is the best bowler with ${plural(best.wickets, 'wicket')} for ${plural(best.runsConceded, 'run')} in ${best.overs} overs.` : NOT_STARTED;
+    const scope = scopeOf(f, t, 'bowling');
+    const best = scope.list.map((i) => ({ ...i.bestBowler, team: i.bowlingTeam })).filter((x) => x.name).sort((a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded)[0];
+    return best ? `${best.name} (${best.team}) is the best bowler ${scope.label} with ${plural(best.wickets, 'wicket')} for ${plural(best.runsConceded, 'run')} in ${best.overs} overs.` : scope.none;
   },
   function boundaries(t, f) {
     if (!has(t, 'sixes', 'six', 'fours', 'four', 'boundaries')) return null;
-    const scope = inningsScope(f, t);
-    const lines = scope.map((i) => `${i.battingTeam} (fours: ${i.fours}, sixes: ${i.sixes})`);
+    const scope = scopeOf(f, t);
+    if (scope.list.length === 0) return scope.none;
+    const lines = scope.list.map((i) => `${i.battingTeam} (fours: ${i.fours}, sixes: ${i.sixes})`);
     return `${lines.join('; ')}.`;
   },
   function extras(t, f) {
     if (!has(t, 'extras', 'extra')) return null;
-    return inningsScope(f, t)
+    const scope = scopeOf(f, t);
+    if (scope.list.length === 0) return scope.none;
+    return scope.list
       .map((i) => `${i.battingTeam} have ${plural(i.extras, 'extra')}${i.status === 'completed' ? '' : ' so far'}.`)
       .join(' ');
   },
   function wickets(t, f) {
     if (!has(t, 'wickets', 'wicket', 'fallen')) return null;
-    const team = teamIn(t);
-    const scope = team ? f.innings.filter((i) => i.battingTeam === team) : inningsScope(f, t);
+    const scope = scopeOf(f, t).list;
     const inn = scope.length === 1 ? scope[0] : currentInnings(f);
     return `${inn.battingTeam} have lost ${plural(inn.wickets, 'wicket')}${inn.status === 'completed' ? '' : ' so far'}.`;
   },
@@ -180,8 +207,9 @@ const HANDLERS = [
       const i = f.innings.find((x) => x.battingTeam === team);
       return i ? scoreLine(i) : `${team} have not batted yet.`;
     }
-    const scope = inningsScope(f, t);
-    const lines = (scope.length === f.innings.length && f.innings.length > 1 ? f.innings : scope).map(scoreLine);
+    const scope = scopeOf(f, t);
+    if (scope.list.length === 0) return scope.none;
+    const lines = (scope.list.length === f.innings.length && f.innings.length > 1 ? f.innings : scope.list).map(scoreLine);
     return lines.join(' ');
   },
 ];
