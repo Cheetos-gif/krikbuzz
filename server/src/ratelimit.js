@@ -47,13 +47,17 @@ export function createSlidingWindowLimiter({ limit, windowMs, now = Date.now, sw
 export function createBudget({ perMinute, perDay, now = Date.now }) {
   const minute = createSlidingWindowLimiter({ limit: perMinute, windowMs: 60_000, now });
   const day = createSlidingWindowLimiter({ limit: perDay, windowMs: 86_400_000, now });
+  // Which allowance is full right now? 'day' wins when both are, because it is the one that takes hours to recover.
+  const blockedBy = () => (!day.wouldAllow('ai') ? 'day' : !minute.wouldAllow('ai') ? 'minute' : null);
   return {
     take() {
-      if (!minute.wouldAllow('ai') || !day.wouldAllow('ai')) return false;
+      if (blockedBy()) return false;
       minute.hit('ai');
       day.hit('ai');
       return true;
     },
+    // null while there is room, otherwise 'minute' or 'day'. Looking does not spend anything.
+    blockedBy,
     stop() {
       minute.stop();
       day.stop();
