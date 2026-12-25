@@ -51,6 +51,12 @@ server:
     # How many proxies sit in front of the server. 1 = the ingress controller. Use 0 if you expose the
     # Service directly (otherwise anyone could fake their address and dodge the rate limits).
     TRUST_PROXY: "1"
+    # Optional: name of a request header that a proxy in front of the server ALWAYS sets to the client address
+    # (for example "x-client-ip"). When set, the first comma-separated value of that header is the client
+    # address for rate limits and the per-address socket cap; a request without it falls back to TRUST_PROXY.
+    # Leave empty to turn it off. Safe ONLY if every request passes through a proxy that sets or overwrites
+    # that header; otherwise a client could write its own and dodge the limits.
+    CLIENT_IP_HEADER: ""
     # Comma-separated websites allowed to call the API, e.g. "https://krikbuzz.vercel.app,https://*.vercel.app".
     CORS_ORIGINS: ""
     # Comma-separated emails that become admins when they sign up.
@@ -141,6 +147,10 @@ secrets:
     jwtSecret: JWT_SECRET
     databaseUrl: DATABASE_URL     # only read when you use an external database
     llmApiKey: LLM_API_KEY        # optional: if the key is missing the app uses its fallbacks
+    # optional: comma-separated admin emails kept in the Secret instead of the ConfigMap. If the Secret has this
+    # key it WINS over server.config.ADMIN_EMAILS (even when its value is empty); if the key is absent,
+    # server.config.ADMIN_EMAILS applies as before.
+    adminEmails: ADMIN_EMAILS
 
   # Signing key for login tokens: at least 32 random characters. Leave empty and the chart generates a
   # random 48-character one on first install and KEEPS it on every upgrade (so nobody is logged out).

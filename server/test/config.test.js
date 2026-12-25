@@ -39,3 +39,17 @@ describe('the signing secret in production', () => {
     assert.equal(loadConfig({ NODE_ENV: 'development', JWT_SECRET: 'change-me' }).jwtSecret, 'change-me');
   });
 });
+
+describe('CLIENT_IP_HEADER', () => {
+  const load = (value) => loadConfig({ JWT_SECRET: good, ...(value === undefined ? {} : { CLIENT_IP_HEADER: value }) });
+
+  it('is empty (off) by default, and when set to nothing', () => {
+    assert.equal(load().clientIpHeader, '');
+    assert.equal(load('').clientIpHeader, '');
+    assert.equal(load('   ').clientIpHeader, '');
+  });
+
+  it('is trimmed and lowercased, because Node lowercases header names', () => {
+    assert.equal(load('  X-Client-IP ').clientIpHeader, 'x-client-ip');
+  });
+});

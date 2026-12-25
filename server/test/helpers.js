@@ -28,6 +28,7 @@ export const testConfig = (overrides = {}) => ({
   jwtSecret: 'test-secret',
   adminEmails: ['admin@example.com'],
   trustProxy: 0,
+  clientIpHeader: '',
   authRateMax: 1000,
   publicRateMax: 100000,
   corsOrigins: ['http://localhost:5173'],

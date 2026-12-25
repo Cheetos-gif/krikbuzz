@@ -76,7 +76,8 @@
           "properties": {
             "jwtSecret": { "type": "string", "minLength": 1 },
             "databaseUrl": { "type": "string", "minLength": 1 },
-            "llmApiKey": { "type": "string", "minLength": 1 }
+            "llmApiKey": { "type": "string", "minLength": 1 },
+            "adminEmails": { "type": "string", "minLength": 1 }
           }
         },
         "jwtSecret": {

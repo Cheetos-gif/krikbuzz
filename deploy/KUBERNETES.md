@@ -95,8 +95,9 @@ rejected immediately by `values.schema.json`.
 | --- | --- | --- |
 | `server.image.tag` / `web.image.tag` | chart's appVersion | Which image version to run (`vX.Y.Z`, `sha-abc1234`, `latest`). |
 | `server.config.CORS_ORIGINS` | empty | Websites allowed to call the API, e.g. `https://krikbuzz.vercel.app,https://*.vercel.app`. |
-| `server.config.ADMIN_EMAILS` | empty | Emails that become admins. |
+| `server.config.ADMIN_EMAILS` | empty | Emails that become admins. Can also come from the Secret (see below). |
 | `server.config.TRUST_PROXY` | `"1"` | Proxies in front of the server. `0` if you expose the Service directly. |
+| `server.config.CLIENT_IP_HEADER` | empty (off) | Header that carries the client address (see below). |
 | `server.config.MATCH_OVERS`, `BALL_INTERVAL_MS`, `RUN_SIMULATOR` | `10`, `2500`, `1` | The demo match. |
 | `server.config.LLM_BASE_URL`, `LLM_MODEL_*`, `*_LLM_PER_*` | see file | AI provider and its budget caps. |
 | `secrets.llmApiKey` | empty | AI provider key (stored in a Secret). Empty = built-in fallbacks. |
@@ -111,6 +112,32 @@ rejected immediately by `values.schema.json`.
 | `ingress.tls.enabled` / `.clusterIssuer` / `.secretName` | `false` | HTTPS, optionally with cert-manager. |
 | `networkPolicy.enabled` | `false` | Lock down who can talk to Postgres, server and website. |
 | `server.resources`, `postgres.resources`, `web.resources` | see file | CPU and memory requests/limits. |
+
+### Taking the client address from a header (`CLIENT_IP_HEADER`)
+
+The server limits requests and sockets per client address. By default it works out that address from the
+socket and `TRUST_PROXY` (the last entries of `X-Forwarded-For`).
+
+Some proxies in front of the cluster put the client address in a header of their own. Name that header and
+the server uses it:
+
+```yaml
+server:
+  config:
+    CLIENT_IP_HEADER: x-client-ip   # the name your proxy uses; any case, the server lowercases it
+```
+
+- The address is the **first** comma-separated value of the header, with spaces removed.
+- A request without the header, or with an empty one, falls back to the `TRUST_PROXY` rule. No request loses
+  its address.
+- The same rule applies to the HTTP rate limits and to the per-address WebSocket cap.
+- Empty (the default) means off. The behaviour is then the same as before this setting existed.
+
+**Use it only if every request passes through a proxy that always sets, or overwrites, that header.** If a
+client can reach the server without passing through that proxy, it can write the header itself. It then
+chooses its own rate-limit bucket and avoids the limits. Check this before you enable it. With
+`networkPolicy.enabled`, only the ingress controller can reach the server pod. That does not protect the
+ingress controller itself: it must also accept traffic only from your proxy.
 
 ## Using an existing Secret (nothing secret in your values file)
 
@@ -129,6 +156,23 @@ Different key names? Map them: `--set secrets.keys.jwtSecret=my-jwt-key`. The sa
 database password: `--set postgres.auth.existingSecret=my-pg --set postgres.auth.secretKey=password`.
 The chart cannot see inside a Secret you own, so after editing one run
 `kubectl -n krikbuzz rollout restart deploy/krikbuzz-server`.
+
+### Admin emails from the Secret (optional)
+
+Admin emails can live in the same Secret instead of the values file. Add the key `ADMIN_EMAILS` to your
+Secret, with a comma-separated list as the value:
+
+```sh
+kubectl -n krikbuzz create secret generic krikbuzz-secrets \
+  --from-literal=JWT_SECRET="..." \
+  --from-literal=ADMIN_EMAILS="admin@example.com,second@example.com"
+```
+
+- The key is optional. A Secret without it still starts the server.
+- A key in the Secret **wins** over `server.config.ADMIN_EMAILS`. This holds even when its value is empty.
+  An empty value therefore removes all admins.
+- If the Secret has no such key, `server.config.ADMIN_EMAILS` applies as before.
+- A different key name? Set `secrets.keys.adminEmails`, for example `--set secrets.keys.adminEmails=my-admins`.
 
 ## Using an external database
 

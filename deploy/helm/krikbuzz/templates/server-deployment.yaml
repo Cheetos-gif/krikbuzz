@@ -94,6 +94,15 @@ spec:
                   name: {{ include "krikbuzz.serverSecretName" . }}
                   key: {{ .Values.secrets.keys.llmApiKey }}
                   optional: true
+            # Optional: admin emails kept in the Secret. An env entry overrides the same name from envFrom (the
+            # ConfigMap), so server.config.ADMIN_EMAILS keeps working whenever the Secret has no such key. When the
+            # Secret DOES have the key, it wins, even if its value is empty.
+            - name: ADMIN_EMAILS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "krikbuzz.serverSecretName" . }}
+                  key: {{ .Values.secrets.keys.adminEmails }}
+                  optional: true
             {{- if .Values.postgres.enabled }}
             # Bundled database: build the URL from the one stored password, so the password lives in
             # exactly one Secret. $(NAME) is replaced by Kubernetes with the variable defined ABOVE it.

@@ -22,7 +22,7 @@ const MAX_BUFFERED_BYTES = 1_000_000; // a fan this far behind is dropped; they 
 const MAX_REPLAY = 2000; // balls replayed on reconnect before we tell the fan to resync instead
 const MAX_FRAME_BYTES = 4096; // we expect no client messages at all; refuse anything large
 
-export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp = 200, trustProxy = 0, maxReplay = MAX_REPLAY, log = console }) {
+export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp = 200, trustProxy = 0, clientIpHeader = '', maxReplay = MAX_REPLAY, log = console }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
   const fansByMatch = new Map(); // matchId -> Set<fan>
   const countByIp = new Map(); // ip -> open connections, so one client cannot hold every slot
@@ -31,7 +31,7 @@ export function createHub({ pool, server, heartbeatMs = HEARTBEAT_MS, maxPerIp =
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname !== '/ws') return socket.destroy();
     // Behind Caddy the socket address is always Caddy's, so read the real one from X-Forwarded-For.
-    const ip = clientIp(req, trustProxy);
+    const ip = clientIp(req, trustProxy, clientIpHeader);
     if ((countByIp.get(ip) ?? 0) >= maxPerIp) {
       socket.write('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
       return socket.destroy();

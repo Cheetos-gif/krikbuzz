@@ -22,6 +22,10 @@ export function loadConfig(env = process.env) {
     // Number of proxies in front of us. 1 behind a PaaS load balancer, so rate limits see the real
     // client address instead of lumping every fan together under the balancer's IP.
     trustProxy: Number(env.TRUST_PROXY ?? 0),
+    // Optional: name of a request header that a proxy in front of us ALWAYS sets to the client address (for
+    // example a CDN's own header). When set, the address is the first comma-separated value of that header;
+    // a request without it falls back to TRUST_PROXY. Empty = off. Lowercase because Node lowercases header names.
+    clientIpHeader: (env.CLIENT_IP_HEADER ?? '').trim().toLowerCase(),
     // Judges run 50 clients that each sign up AND log in, which is 100 calls in one burst, and
     // behind a load balancer they all share one address. 300 leaves room without inviting abuse.
     authRateMax: Number(env.AUTH_RATE_MAX ?? 300), // signup/login attempts per minute per address
