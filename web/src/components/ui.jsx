@@ -1,16 +1,10 @@
 // Small presentational pieces shared by the views. No state, no data fetching.
-
-const STATUS = {
-  live: { tone: 'live', label: 'Live' },
-  loading: { tone: 'wait', label: 'Connecting…' },
-  reconnecting: { tone: 'wait', label: 'Reconnecting…' },
-  offline: { tone: 'bad', label: 'Offline' },
-  error: { tone: 'bad', label: 'Cannot connect' },
-};
+import { badgeFor } from '../lib/connection.js';
 
 // role="status" announces a change in connection state politely, without stealing focus.
-export function ConnectionBadge({ status }) {
-  const { tone, label } = STATUS[status] ?? STATUS.error;
+// `everLive` is false until the app has been live once, so the first wait reads "Connecting", not "Reconnecting".
+export function ConnectionBadge({ status, everLive = true }) {
+  const { tone, label } = badgeFor(status, everLive);
   return (
     <span className="badge" data-tone={tone} role="status">
       {label}
@@ -29,10 +23,11 @@ export function Skeleton({ lines = 3, label = 'Loading' }) {
   );
 }
 
-export function ErrorState({ message, onRetry }) {
+export function ErrorState({ title = "Can't reach the match", message, onRetry }) {
   return (
     <div className="card error-state" role="alert">
-      <p className="error">{message}</p>
+      <h2>{title}</h2>
+      <p>{message}</p>
       {onRetry && (
         <button type="button" className="btn" onClick={onRetry}>
           Try again
@@ -44,10 +39,8 @@ export function ErrorState({ message, onRetry }) {
 
 export function EmptyState({ title, children }) {
   return (
-    <div className="card empty">
-      <p>
-        <strong>{title}</strong>
-      </p>
+    <div className="card light empty on-light">
+      <strong>{title}</strong>
       {children && <p className="muted">{children}</p>}
     </div>
   );
@@ -80,28 +73,3 @@ export function Field({ id, label, error, hint, ...inputProps }) {
     </div>
   );
 }
-
-export const Icon = {
-  match: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  ),
-  predict: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M4 20V10M10 20V4M16 20v-8M22 20H2" />
-    </svg>
-  ),
-  chat: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <path d="M21 12a8 8 0 0 1-11.5 7.2L3 21l1.8-6.5A8 8 0 1 1 21 12z" />
-    </svg>
-  ),
-  ask: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01" />
-    </svg>
-  ),
-};

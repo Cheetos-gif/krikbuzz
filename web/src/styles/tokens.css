@@ -1,0 +1,40 @@
+/* Design tokens. The values come from docs/redesign/DESIGN.md; contrast ratios are checked there.
+   Archivo is bundled (SIL Open Font License, see src/assets/archivo-LICENSE.txt). It is NOT loaded from a CDN:
+   the container's Content-Security-Policy would block that. The file has a weight axis AND a width axis, and
+   the big numerals depend on the width axis. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('../assets/archivo-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ink: #0b0d0c; /* page background, and text on lime, red, amber and chalk */
+  --chalk: #f4f6ef; /* text on dark, light cards and sheets */
+  --lime: #c8f135; /* score card, active tab, primary action, fours and sixes, "you" */
+  --red: #ff4d4d; /* wickets, ball line, Live badge, errors */
+  --amber: #ffc247; /* reconnecting badge, extras */
+  --card: #1d211e; /* dark cards */
+  --control: #262b27; /* tab bar, plain ball chips, secondary buttons */
+  --control-2: #343b36; /* range buttons on a dark card, skeleton bars */
+  --muted: #b4baaf; /* secondary text on dark */
+  --rule: #2b302c; /* hairlines (decoration only) */
+  --edge: #6b736c; /* borders of inputs and outlined buttons on dark (3:1 against ink) */
+  /* Not in DESIGN.md: secondary text on a light (chalk) surface. --muted is for dark surfaces only and is
+     about 1.9:1 on chalk. This is the mockup's grey for text on chalk, 7.5:1. */
+  --ink-2: #4a514b;
+
+  /* Colour of the keyboard focus ring. Chalk on dark; light surfaces switch it to ink (see base.css). */
+  --ring: var(--chalk);
+
+  --font: 'Archivo', 'Arial Narrow', system-ui, sans-serif;
+  --radius-card: 28px;
+  --radius-control: 18px;
+  --gutter: 12px;
+  --column: 480px; /* below 1000px the app is one centred column this wide at most */
+
+  color-scheme: dark;
+}
