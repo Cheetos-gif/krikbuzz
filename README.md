@@ -31,7 +31,7 @@ All JSON. Send `Authorization: Bearer <token>` where a login is needed. The demo
 | Endpoint | What it does |
 | --- | --- |
 | `GET /api/health` | `{"status":"ok"}` (more detail at `/api/health/details`) |
-| `POST /api/auth/signup` `{email,password,name}` | Creates a fan. The password needs **8 to 72 characters** (new sign-ups only) |
+| `POST /api/auth/signup` `{email,password,name}` | Creates a fan. The password needs **6 to 72 characters** (new sign-ups only) |
 | `POST /api/auth/login` `{email,password}` | `{token,user}`. Any password length is accepted here, so older accounts still work |
 | `GET /api/matches`, `GET /api/matches/:id` | The match list, and one match with its scoreboard |
 | `GET /api/matches/:id/balls?since=<seq>&limit=<n>` | Balls after `seq`, oldest first (see below) |

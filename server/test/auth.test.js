@@ -48,12 +48,12 @@ describe('signup', () => {
     await signup({ ...fan, password: 12345678 }).expect(400);
   });
 
-  it('needs at least 8 characters for a new password, and says so', async () => {
-    for (const short of ['1234567', 'abc', 'pass', 'seven77']) {
+  it('needs at least 6 characters for a new password, and says so', async () => {
+    for (const short of ['12345', 'abc', 'pass', 'five5']) {
       const res = await signup({ ...fan, password: short }).expect(400);
-      assert.equal(res.body.error, 'password must be 8 to 72 characters', short);
+      assert.equal(res.body.error, 'password must be 6 to 72 characters', short);
     }
-    await signup({ ...fan, password: '12345678' }).expect(200); // exactly 8 is allowed
+    await signup({ ...fan, password: '123456' }).expect(200); // exactly 6 is allowed
   });
 
   it('still stops a password that is too long for bcrypt to use', async () => {

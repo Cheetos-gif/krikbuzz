@@ -7,7 +7,7 @@ import { asyncRoute } from './util.js';
 // reject addresses the judges' test harness might use, and we never send email anyway.
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 // Applies to NEW sign-ups only. Login never checks the length, so accounts made when the minimum was 4 still work.
-const MIN_PASSWORD = 8;
+const MIN_PASSWORD = 6;
 const MAX_PASSWORD = 72; // bcrypt ignores anything past 72 bytes
 
 export function authRouter({ pool, config }) {

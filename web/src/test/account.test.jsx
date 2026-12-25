@@ -53,19 +53,19 @@ describe('sign in form', () => {
     expect(screen.getByLabelText('Name')).toBeInTheDocument();
   });
 
-  it('asks for at least 8 characters when creating an account, and says so in the hint', async () => {
+  it('asks for at least 6 characters when creating an account, and says so in the hint', async () => {
     const { user, store } = setup();
     await user.click(screen.getByRole('button', { name: 'Create an account' }));
-    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 8 characters.');
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 6 characters.');
     await user.type(screen.getByLabelText('Name'), 'Asha');
     await user.type(screen.getByLabelText('Email'), 'asha@example.com');
-    await user.type(screen.getByLabelText('Password'), 'abc1234'); // 7
+    await user.type(screen.getByLabelText('Password'), 'abc12'); // 5
     await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(await screen.findByText('Use at least 8 characters.')).toBeInTheDocument();
+    expect(await screen.findByText('Use at least 6 characters.')).toBeInTheDocument();
     expect(store.signup).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText('Password'), '5'); // now 8
+    await user.type(screen.getByLabelText('Password'), '3'); // now 6
     await user.click(screen.getByRole('button', { name: 'Create account' }));
-    expect(store.signup).toHaveBeenCalledWith('Asha', 'asha@example.com', 'abc12345');
+    expect(store.signup).toHaveBeenCalledWith('Asha', 'asha@example.com', 'abc123');
   });
 
   it('lets an existing account with a short old password sign in', async () => {

@@ -17,7 +17,7 @@ export function AccountView({ auth, authStore, onDone }) {
     if (!/^[^\s@]+@[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
     // Only a NEW password has a minimum. Signing in accepts whatever the account already has: accounts made when the
     // minimum was 4 characters must still be able to log in.
-    if (mode === 'signup' && form.password.length < 8) next.password = 'Use at least 8 characters.';
+    if (mode === 'signup' && form.password.length < 6) next.password = 'Use at least 6 characters.';
     if (mode === 'login' && form.password.length === 0) next.password = 'Enter your password.';
     return next;
   }
@@ -76,7 +76,7 @@ export function AccountView({ auth, authStore, onDone }) {
           value={form.password}
           onChange={update('password')}
           error={errors.password}
-          hint={mode === 'signup' ? 'At least 8 characters.' : undefined}
+          hint={mode === 'signup' ? 'At least 6 characters.' : undefined}
           autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
           required
           aria-required="true"
