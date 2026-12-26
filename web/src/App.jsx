@@ -1,4 +1,5 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Opening } from './components/Opening.jsx';
 import { PinnedBar } from './components/PinnedBar.jsx';
 import { PredictionSync } from './components/PredictionSync.jsx';
 import { ConnectionBadge, ErrorState, Skeleton } from './components/ui.jsx';
@@ -7,6 +8,7 @@ import { auth as authStore } from './lib/auth.js';
 import { isStale, useEverLive } from './lib/connection.js';
 import { overBalls } from './lib/format.js';
 import { live } from './lib/liveStore.js';
+import { SEEN_KEY, shouldOpen } from './lib/opening.js';
 import { router, titleFor } from './lib/route.js';
 import { useAuth, useLive, useRoute } from './lib/useStore.js';
 import { AccountView } from './views/AccountView.jsx';
@@ -85,6 +87,19 @@ export default function App() {
   }, [view]);
 
   const ready = hasMatch && status !== 'loading';
+  // The opening is decided once, the first time the page has real balls to show. It is drawn OVER the live page, which
+  // is already rendering and updating underneath, so it never delays the score.
+  const [opening, setOpening] = useState('idle'); // idle | show | skip
+  if (opening === 'idle' && ready && hasBalls) {
+    let seen = false;
+    try {
+      seen = Boolean(sessionStorage.getItem(SEEN_KEY));
+    } catch {
+      /* storage blocked: treat as not seen */
+    }
+    setOpening(shouldOpen({ view, status, seen, reducedMotion: Boolean(prefersReducedMotion()), hasBalls }) ? 'show' : 'skip');
+  }
+  const closeOpening = useCallback(() => setOpening('skip'), []);
   const stale = isStale(status, everLive);
   const onTab = shown === 'predict' || shown === 'chat' || shown === 'ask';
   // Match shows the pinned bar once the score card is scrolled away. The other three tabs always show it.
@@ -121,6 +136,7 @@ export default function App() {
       </a>
       {ready && <PredictionSync token={auth.token} />}
       <PinnedScore shown={pinnedShown} stale={stale} />
+      {opening === 'show' && <Opening onDone={closeOpening} />}
       {shown === 'match' && (
         <header className="topbar">
           <p className="brand">Krikbuzz</p>
