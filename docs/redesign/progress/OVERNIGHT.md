@@ -60,8 +60,8 @@ Tests: web 208/208, production build OK. Screenshots in `phase-4/`.
 - The mockup's "Off in this mockup" password text is not used.
 - While Account is open the tab bar is `inert`, and the page behind a full-screen sign in is hidden.
 
-**Test change (you asked to be told).** Two checks in `account.test.jsx` clicked a button named "Create an account" to switch mode. The switch is now a radio, so they click `getByRole('radio', { name: 'Create account' })`. No test was deleted or skipped; 9 new checks cover the radio group, Close and Escape, the signed-in sheet, Sign out and the Admin badge, and 2 router checks cover `returnTo`.
+**Test change (you asked to be told).** Two checks in `account.test.jsx` clicked a button named "Create an account" to switch mode. The switch is now a radio, so they click `getByRole('radio', { name: 'Create account' })`. No test was deleted or skipped; 7 new checks cover the radio group, switching, Close and Escape, the signed-in sheet, Sign out and the Admin badge, and 2 router checks cover `returnTo`.
 
 **Not tested.** Safari and a real phone keyboard. The 320 px width for this screen. Focus trapping was tested in jsdom for the sheet only through Escape and the buttons, not Tab order in a browser.
 
-Tests: web 217/217, production build OK. Server tests: see the final summary. Screenshots in `phase-5/`.
+Tests: web 217/217, production build OK, server 329/330 (the one failure is the same `commentary.test.js` timing race described under Phase 2: `server/` is identical to `main`, and I did not touch it). Screenshots in `phase-5/`.
