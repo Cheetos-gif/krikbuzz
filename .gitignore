@@ -8,3 +8,6 @@ coverage/
 *.log
 .DS_Store
 .chrome-test-profile/
+
+# scratch files for tooling/debug output (keep temp files here, not in the parent folder)
+.tmp/
