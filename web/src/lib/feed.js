@@ -47,6 +47,7 @@ export function feedOf(balls, { match, picks = [] } = {}) {
         wickets: group.filter((b) => b.wicket).length,
         score: `${last.scoreRuns}/${last.scoreWickets}`,
         points: points > 0 ? points : null,
+        bucket: pick?.bucket ?? null,
         right: points === 10,
       });
     }
@@ -90,3 +91,13 @@ export function mergePicks(known, { token, items }, cycle) {
   if (!changed) return known;
   return { token, picks: [...byKey.values()].slice(-MAX_PICKS) };
 }
+
+// The newest finished over the fan had a pick in, for the line on the Predict tab: "Over 4 went for 14. You called 11+:
+// +10 points." `items` is the result of feedOf. Chapters come newest first, so the first one with a pick is the latest.
+export function latestResult(items) {
+  const c = items.find((i) => i.kind === 'chapter' && i.bucket);
+  return c ? { number: c.number, runs: c.runs, bucket: c.bucket, points: c.points ?? 0 } : null;
+}
+
+export const resultText = ({ number, runs, bucket, points }) =>
+  `Over ${number} went for ${runs}. You called ${bucket}: ${points > 0 ? `+${points} points` : 'no points'}.`;

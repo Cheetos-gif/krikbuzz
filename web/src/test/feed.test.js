@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feedOf, mergePicks } from '../lib/feed.js';
+import { feedOf, latestResult, mergePicks, resultText } from '../lib/feed.js';
 
 const match = { teamA: 'Mumbai Mavericks', teamB: 'Chennai Chargers', overs: 10 };
 
@@ -160,5 +160,34 @@ describe('remembering the fan\'s picks across innings', () => {
     const mine = mergePicks({ token: null, picks: [] }, { token: 'a', items: [p(0)] }, 1);
     expect(mergePicks(mine, { token: 'b', items: [] }, 1).picks).toEqual([]);
     expect(mergePicks(mine, { token: null, items: [] }, 1).picks).toEqual([]);
+  });
+});
+
+describe('the result line on the Predict tab', () => {
+  const over0 = play([1, 4, 0, 0, 6, 1]); // over 1 went for 12
+  const over1 = play([2, 0, 0, 0, 0, 1], { startSeq: 7, startLegal: 6, startRuns: 12 }); // over 2 went for 3
+  const both = [...over0, ...over1];
+  const pick = (over, bucket, points = null) => ({ cycle: 1, innings: 1, over, bucket, points });
+
+  it('finds the newest finished over the fan had a pick in', () => {
+    const items = feedOf(both, { match, picks: [pick(0, '11+'), pick(1, '0-5')] });
+    expect(latestResult(items)).toEqual({ number: 2, runs: 3, bucket: '0-5', points: 10 });
+    expect(resultText(latestResult(items))).toBe('Over 2 went for 3. You called 0-5: +10 points.');
+  });
+
+  it('skips a finished over with no pick, and says so plainly when the fan got nothing', () => {
+    const items = feedOf(both, { match, picks: [pick(0, '0-5')] });
+    expect(latestResult(items)).toEqual({ number: 1, runs: 12, bucket: '0-5', points: 0 });
+    expect(resultText(latestResult(items))).toBe('Over 1 went for 12. You called 0-5: no points.');
+  });
+
+  it('says one range away is worth 3', () => {
+    const items = feedOf(over0, { match, picks: [pick(0, '6-10')] });
+    expect(resultText(latestResult(items))).toBe('Over 1 went for 12. You called 6-10: +3 points.');
+  });
+
+  it('has nothing to say before any pick has been scored', () => {
+    expect(latestResult(feedOf(over0, { match, picks: [] }))).toBeNull();
+    expect(latestResult(feedOf(play([1, 1]), { match, picks: [pick(0, '0-5')] }))).toBeNull(); // the over is not finished
   });
 });
