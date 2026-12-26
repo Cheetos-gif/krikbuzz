@@ -24,3 +24,15 @@ The two fixes you asked for:
 Checked in a real browser (Edge, 390 and 360 px, live balls every 2.5 s, no AI key): no horizontal scroll; at 360 px "Sign in" and "Target 94" wrapped onto two lines, fixed (no-wrap).
 
 Tests: web 152/152, production build OK, server 329/330. The one failure is `commentary.test.js` "over mode: shows the template for every ball at once...": it asserts a ball still has its template line right after the sixth ball, but the fake AI had already replaced it. It is a race in the test that my fast scratch database exposes (not in code I changed). I did not touch it. To check on your normal database after the Postgres restart.
+
+## Recovery (26 Dec, evening)
+
+The laptop shut off during the night. The crash left the `redesign` branch, the `redesign-phase-2` tag and 30 files full of zero bytes. Phase 2 (`22fd946`) was intact in git; the Phase 3 files that were never committed were lost and are rebuilt below. Recovered from the object database, with a full copy first in `G:\cheetos-gif\krikbuzz-backup`. `core.fsync=all` is now set in this repo. Scratch files go in `krikbuzz/.tmp/` (git-ignored), including a throwaway Postgres on port 5433 (`.tmp/pg`).
+
+## Phase 3: Ball by ball
+
+Done: the red line down the left of the feed with a chip for every delivery (fours and sixes lime, wickets red, extras amber-outlined, notable rows bold); over chapters (356 px band, giant over number, the ball's path looping through it, runs, wickets and score at that point, light by default, lime with "+10 points" when the fan called the range right; "+3 points" shows on a light card); a label where an innings or the next match begins; "Commentary on its way…" on the newest ball only; and the hold: once the top of the feed has scrolled off the screen, the list stops changing and a "3 new balls" pill counts what is missing. Tapping it goes to the top and releases the list; scrolling back up releases it too. Reading is detected with one `IntersectionObserver` (no scroll listener).
+
+Choices: a chapter is drawn only when every ball of that over is in memory. Picks are remembered by the feed across innings (`mergePicks`), because the server only lists the current innings. The chapter scroll animation is Phase 6, so chapters are still for now. The new-ball chip pop is in; the SIX/OUT moments are Phase 6.
+
+Checked live in Chrome at 390, 360 and 320 px: balls kept arriving every 2.5 s while the feed was scrolled; the row under the thumb did not move by a pixel and the pill read "3 new balls"; no horizontal scroll. Screenshots in `phase-3/`.
