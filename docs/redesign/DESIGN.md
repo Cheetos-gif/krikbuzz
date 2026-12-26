@@ -146,6 +146,21 @@ Connection badges, caught-up notice, offline, loading, error, empty. The skeleto
 - `prefers-reduced-motion`: no opening, no wipes, no scroll animation. A wicket or six still shows as a still card.
 - No new runtime dependencies. CSS does all of this.
 
-## 11. Wide screens (not in the mockup)
+## 11. Laptops and wide screens (from 1000px; replaces the earlier version of this section)
 
-From 1000px: Match becomes two columns, score card to quick prediction on the left (about 420px, sticky) and summary and feed on the right (about 560px). The other tabs are one centred 520px column. The tab bar is a centred 420px pill. Sign in puts the artwork on the left half and the form on the right. The opening keeps its phone proportions, centred on full-screen lime. Below 1000px, one centred column of 480px at most.
+Below 1000px nothing changes: one centred column of 480px at most, as in the phone sections above.
+
+From 1000px each tab uses the width in its own way. There is **no shared live-score panel**: the pinned score bar stays on Predict, Chat and Ask as on a phone. In every tab the columns start at the same height and the left and right margins of the window are equal.
+
+| Tab | Left | Right |
+| --- | --- | --- |
+| Match | Score card, this over, both batters and the bowler, Full scorecard, quick prediction (about 420px, sticky) | AI summary, then ball by ball (about 560px) |
+| Predict | Over picker and ranges (about 460px) | Your picks and the leaderboard (about 520px) |
+| Ask | Question box and suggestions (about 420px) | Answers (about 560px) |
+| Chat | one centred column, up to 760px wide, using the full height; the box you type in is always at the bottom | |
+
+**Match's left column must fit.** The whole column, including the quick prediction card with its Lock in button showing, fits without scrolling or being cut off at 1366x620, 1440x750 and 1536x700 (the sizes left once a laptop browser's own bars are taken off 1366x768, 1440x900 and 1536x864). It does this by tightening spacing and the size of the big numerals below 800px and 680px of height. It never reaches the tab bar. Only on a screen shorter than that does the column scroll by itself.
+
+**Tab bar.** A 420px pill centred on the whole window, in every tab. The page keeps 120px free at the bottom, Chat and Ask stop above it, and on short screens Predict's card is shorter, so the bar never covers the chat box, a button, or the end of a page.
+
+**Sign in.** Artwork on the left half, form on the right half. **Opening:** keeps its phone proportions, centred on full-screen lime.

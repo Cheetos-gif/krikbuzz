@@ -80,3 +80,9 @@ Tests: web 217/217, production build OK, server 329/330 (the one failure is the 
 - **Theme colour:** `index.html` and the manifest now use the ink `#0B0D0C` (was the old blue). `VERSION` in `sw.js` was bumped before this branch.
 - **Accessibility pass** (script over every tab at 390 px): no control without a name, no duplicate ids, no focusable control inside `aria-hidden`, nothing under 40 px, headings in order. Speed: layout shift 0.024 over the first 6 s of a fresh load (under 0.1); production JS 95 KB gzipped.
 - **Known limit:** content above the feed (the over strip) can change height as balls arrive. Chrome compensates with scroll anchoring; Safari may move the page by a few pixels.
+
+## Laptop layout (second version; the first one, `709741a`, was reverted)
+
+From 1000px: Match has two columns (left: score card, this over, players, Full scorecard, quick prediction, sticky and tightened to fit at 1366x620, 1440x750 and 1536x700; right: summary and feed). Predict is two columns (picker | picks and leaderboard), Ask two columns (question box and suggestions | answers), Chat one centred 760px column. No live panel on the other tabs. The tab bar is centred on the window in every tab. Below 1000px only invisible wrappers (`display: contents`) were added in Predict; the phone view measures the same.
+
+Measured in Chrome at 1000x650, 1366x620, 1440x750, 1536x700 and 1920x950: Match's left column fits with the Lock in button showing and ends above the tab bar; both columns start at the same height; left and right margins match (within 3px, the scrollbar); the tab bar is centred; the chat and ask boxes, Predict's Lock in button and the end of every page are clear of the bar. Typed chat text, saved scroll position (900px on Match survived a trip to Predict), the "new ball" pill and a single score card all held. Screenshots: `progress/laptop/`.

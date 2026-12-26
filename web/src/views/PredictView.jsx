@@ -140,6 +140,7 @@ export function PredictView({ auth, live, goAccount }) {
   return (
     <>
       <h1 className="sr-only">Predict the over</h1>
+      <div className="pane-col pane-left">
       {overs.length === 0 ? (
         <EmptyState title="No overs left to predict">The innings is almost over.</EmptyState>
       ) : (
@@ -211,8 +212,11 @@ export function PredictView({ auth, live, goAccount }) {
       )}
       <p className="predict-rule">Right range: 10 points. One range away: 3.</p>
       <ScoredLine />
+      </div>
+      <div className="pane-col pane-right">
       <MyPredictions items={mine} />
       <Leaderboard rows={leaderboard} userId={user?.id} />
+      </div>
     </>
   );
 }
