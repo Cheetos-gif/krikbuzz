@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ballSymbol, ballWords, chaseOf, isNotable, openOvers, oversLabel } from '../lib/format.js';
+import { ballAt, ballSymbol, ballWords, chaseOf, isNotable, openOvers, oversLabel } from '../lib/format.js';
 
 const ball = (extra = {}) => ({ seq: 1, innings: 1, over: 2, ballInOver: 3, legal: true, batRuns: 0, extras: 0, extraType: null, runs: 0, wicket: false, wicketKind: null, playerOut: null, scoreRuns: 20, scoreWickets: 1, legalBalls: 15, target: null, inningsEnd: false, ...extra });
 
@@ -57,5 +57,17 @@ describe('which overs can still be predicted', () => {
   });
   it('opens the first overs before any ball has been bowled', () => {
     expect(openOvers(null, 10)).toEqual({ innings: 1, overs: [0, 1, 2] });
+  });
+});
+
+describe('where a delivery sits in the match', () => {
+  it('writes over and ball the way a scorer does, counting overs from 0', () => {
+    expect(ballAt(ball({ over: 5, ballInOver: 6 }))).toBe('5.6');
+    expect(ballAt(ball({ over: 0, ballInOver: 1 }))).toBe('0.1');
+  });
+
+  it('writes a wide as the ball it comes before, including right after the sixth ball of an over', () => {
+    expect(ballAt(ball({ over: 2, ballInOver: 3, legal: false }))).toBe('2.4');
+    expect(ballAt(ball({ over: 3, ballInOver: 0, legal: false }))).toBe('3.1');
   });
 });

@@ -68,3 +68,25 @@ export function feedOf(balls, { match, picks = [] } = {}) {
   }
   return items;
 }
+
+// The fan's picks, remembered across innings so that a chapter can still say "+10 points" after the innings has changed
+// (the server only lists the current innings). Pure: returns `known` itself when nothing changed, so React can skip the
+// update. `items` come from the predictions store; a pick the fan has just locked in has no `cycle` yet, and belongs to
+// the match being played now (`cycle`). A different fan (another token) starts again from nothing.
+const MAX_PICKS = 200;
+const pickKey = (p) => `${p.cycle}-${p.innings}-${p.over}`;
+
+export function mergePicks(known, { token, items }, cycle) {
+  const incoming = items.map((p) => (p.cycle === undefined ? { ...p, cycle } : p));
+  if (token !== known.token) return { token, picks: incoming };
+  const byKey = new Map(known.picks.map((p) => [pickKey(p), p]));
+  let changed = false;
+  for (const p of incoming) {
+    const old = byKey.get(pickKey(p));
+    if (old && old.bucket === p.bucket && old.points === p.points) continue;
+    byKey.set(pickKey(p), p);
+    changed = true;
+  }
+  if (!changed) return known;
+  return { token, picks: [...byKey.values()].slice(-MAX_PICKS) };
+}

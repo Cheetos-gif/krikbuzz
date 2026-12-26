@@ -69,3 +69,8 @@ export function overBalls(balls) {
 
 // The look of a ball chip: wickets red, fours and sixes lime, extras outlined, everything else plain.
 export const kindOf = (b) => (b.wicket ? 'wicket' : b.extraType ? 'extra' : b.batRuns === 6 ? 'six' : b.batRuns === 4 ? 'four' : 'plain');
+
+// Where a delivery sits, the way a scorer writes it: over 5, ball 6 is "5.6". Overs count from 0 here, like the server
+// (a feed row says "5.6" under the heading "Over 6"). A wide or no-ball is written as the ball it precedes, because
+// the legal ball that follows takes the same number.
+export const ballAt = (b) => `${b.over}.${b.legal ? b.ballInOver : b.ballInOver + 1}`;
