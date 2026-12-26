@@ -6,7 +6,7 @@
 // that shows it can start.
 //
 // Bump VERSION to throw away everything cached by an older version.
-const VERSION = 'krikbuzz-shell-v1';
+const VERSION = 'krikbuzz-shell-v2-redesign';
 const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
