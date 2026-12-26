@@ -1,28 +1,6 @@
-/* ---- Match ---- */
-.score-card { background: var(--lime); color: var(--ink); text-align: left; padding: 18px 20px; }
-.score-card .team { font-size: 16px; font-weight: 700; }
-.score-big {
-  font-size: clamp(72px, 24vw, 112px); font-weight: 900; font-stretch: 80%; line-height: 0.9;
-  letter-spacing: -0.04em; margin-top: 8px;
-}
-.score-big .slash { font-stretch: 70%; opacity: 0.75; font-weight: 800; }
-.score-meta { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 15px; font-weight: 600; }
-.chase { background: var(--ink); color: var(--lime); border-radius: 16px; padding: 10px 14px; font-weight: 600; }
-.chase strong { color: var(--chalk); }
-.crease { display: grid; gap: 4px; font-size: 16px; }
-.crease div { display: flex; justify-content: space-between; gap: 8px; }
-.crease dt { color: var(--ink-2); }
-.crease dd { margin: 0; font-weight: 700; text-align: right; }
+/* The Match screen's own styles are in match.css. This file holds the ball feed (until it is redone) and the other tabs. */
 
-.over-strip { display: flex; gap: 7px; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; }
-.dot {
-  min-width: 40px; height: 40px; border-radius: 40px; display: grid; place-items: center; font-weight: 800; font-size: 16px;
-  background: var(--control); color: var(--chalk); border: 2px solid transparent;
-}
-.dot[data-kind='four'], .dot[data-kind='six'] { background: var(--lime); color: var(--ink); }
-.dot[data-kind='wicket'] { background: var(--red); color: var(--ink); }
-.dot[data-kind='extra'] { border-color: var(--amber); color: var(--amber); }
-
+/* ---- Ball by ball ---- */
 .feed { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .feed li { display: grid; grid-template-columns: 52px 1fr; gap: 10px; padding: 12px; background: var(--control); border-radius: 18px; }
 .feed li[data-kind='wicket'] { box-shadow: inset 5px 0 0 var(--red); }
@@ -31,13 +9,6 @@
 .feed .result { font-weight: 800; }
 .feed .line { color: var(--chalk); }
 .feed .pending { color: var(--muted); font-style: italic; }
-
-.summary-card ul { list-style: none; margin: 0; padding: 0; }
-.summary-card li { padding: 10px 0; border-top: 1.5px solid var(--ink); font-size: 16px; }
-.summary-card h2 { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 21px; }
-.summary-card > p { font-size: 20px; font-weight: 800; line-height: 1.2; }
-
-details.card summary { font-weight: 800; font-size: 17px; cursor: pointer; min-height: 28px; }
 
 /* ---- Predict ---- */
 .mine-note { font-size: 15px; }

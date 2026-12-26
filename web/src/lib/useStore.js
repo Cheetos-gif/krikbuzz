@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { auth } from './auth.js';
 import { live } from './liveStore.js';
+import { predictions } from './predictions.js';
 import { router } from './route.js';
 
 // Read a store that lives outside React. useSyncExternalStore keeps it correct under concurrent rendering.
@@ -15,3 +16,4 @@ export const useSelect = (store, select) => useSyncExternalStore(store.subscribe
 export const useLive = (select) => useSelect(live, select);
 export const useAuth = () => useStore(auth);
 export const useRoute = () => useStore(router);
+export const usePredictions = (select) => useSelect(predictions, select);

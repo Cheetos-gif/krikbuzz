@@ -127,6 +127,17 @@ describe('router', () => {
     expect(router.scrollOf('ask')).toBe(0); // a screen never visited starts at the top
   });
 
+  it('resetScroll makes the next visit to a screen start at its top', () => {
+    const win = fakeWindow();
+    const router = createRouter({ win });
+    router.subscribe(() => {});
+    win.scrollY = 500;
+    win.setHashFromOutside('#/chat');
+    expect(router.scrollOf('match')).toBe(500);
+    router.resetScroll('match');
+    expect(router.scrollOf('match')).toBe(0);
+  });
+
   it('only listens to the window while somebody is subscribed', () => {
     const win = fakeWindow();
     const router = createRouter({ win });

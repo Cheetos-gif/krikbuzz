@@ -1,8 +1,8 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useState } from 'react';
 import { EmptyState } from '../components/ui.jsx';
-import { api, matchPath } from '../lib/api.js';
 import { openOvers, overNumber } from '../lib/format.js';
-import { useLive } from '../lib/useStore.js';
+import { predictions } from '../lib/predictions.js';
+import { useLive, usePredictions } from '../lib/useStore.js';
 
 const BUCKETS = ['0-5', '6-10', '11+'];
 
@@ -90,7 +90,7 @@ export function PredictView({ auth, live, goAccount }) {
 
   const [chosenOver, setChosenOver] = useState(null);
   const [bucket, setBucket] = useState('');
-  const [mine, setMine] = useState([]);
+  const mine = usePredictions((s) => s.items);
   const [result, setResult] = useState(null); // { ok: boolean, text: string }
   const [busy, setBusy] = useState(false);
 
@@ -99,15 +99,7 @@ export function PredictView({ auth, live, goAccount }) {
   const over = overs.includes(chosenOver) ? chosenOver : overs[0];
   const alreadyPicked = mine.some((p) => p.innings === innings && p.over === over);
 
-  // Reload "my predictions" when I sign in and whenever new standings arrive (an over was just scored).
-  useEffect(() => {
-    if (!token) return undefined;
-    const controller = new AbortController();
-    api(matchPath('/predictions/me'), { token, signal: controller.signal })
-      .then((d) => setMine(d.predictions))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [token, leaderboard, innings0]);
+  // The fan's picks live in the shared store (lib/predictions.js). <PredictionSync> in App keeps them loaded.
 
   async function submit(e) {
     e.preventDefault();
@@ -118,8 +110,7 @@ export function PredictView({ auth, live, goAccount }) {
     setBusy(true);
     setResult(null);
     try {
-      await api(matchPath('/predictions'), { method: 'POST', token, body: { innings, over, bucket } });
-      setMine((prev) => [...prev, { innings, over, bucket, points: null }].sort((a, b) => a.over - b.over));
+      await predictions.submit({ token, innings, over, bucket });
       setResult({ ok: true, text: `Locked in: ${bucket} runs in over ${overNumber(over)}. Points come when the over ends.` });
       setBucket('');
     } catch (err) {

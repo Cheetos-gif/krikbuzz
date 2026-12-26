@@ -1,8 +1,11 @@
-import { Activity, useEffect, useLayoutEffect, useRef } from 'react';
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { PinnedBar } from './components/PinnedBar.jsx';
+import { PredictionSync } from './components/PredictionSync.jsx';
 import { ConnectionBadge, ErrorState, Skeleton } from './components/ui.jsx';
 import { TabBar } from './components/TabBar.jsx';
 import { auth as authStore } from './lib/auth.js';
-import { useEverLive } from './lib/connection.js';
+import { isStale, useEverLive } from './lib/connection.js';
+import { overBalls } from './lib/format.js';
 import { live } from './lib/liveStore.js';
 import { router, titleFor } from './lib/route.js';
 import { useAuth, useLive, useRoute } from './lib/useStore.js';
@@ -13,6 +16,23 @@ import { MatchView } from './views/MatchView.jsx';
 import { PredictView } from './views/PredictView.jsx';
 
 const goAccount = () => router.navigate('account');
+const prefersReducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+const scrollMatchToTop = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
+// Tapping the pinned bar goes back to the top of Match, wherever you are.
+function backToScore() {
+  router.resetScroll('match'); // so arriving from another tab starts at the top, not where Match was left
+  if (!router.navigate('match')) scrollMatchToTop();
+}
+
+// The pinned bar needs the newest ball, so it reads the balls itself. That keeps the app shell, which only reads
+// the connection and notices, from re-rendering on every ball.
+function PinnedScore({ shown, stale }) {
+  const balls = useLive((s) => s.balls);
+  const last = balls.at(-1);
+  return <PinnedBar last={last} chips={overBalls(balls)} shown={shown} stale={stale} onClick={backToScore} />;
+}
 
 // The app shell. It reads only the few things it shows itself (connection status, notices), each through its
 // own selector, so a new ball does not re-render it. Every screen reads its own data.
@@ -22,11 +42,15 @@ export default function App() {
   const notice = useLive((s) => s.notice);
   const offlineSince = useLive((s) => s.offlineSince);
   const hasMatch = useLive((s) => Boolean(s.match));
+  const hasBalls = useLive((s) => s.balls.length > 0);
   const auth = useAuth();
   const view = useRoute();
   const everLive = useEverLive(status);
   const mainRef = useRef(null);
   const firstRender = useRef(true);
+  // Is the big score card on Match in view? When it is not, the pinned bar slides in.
+  const [cardInView, setCardInView] = useState(true);
+  const onScoreVisibility = useCallback((visible) => setCardInView(visible), []);
 
   // One connection for the whole app, closed when the page goes away.
   useEffect(() => {
@@ -57,15 +81,15 @@ export default function App() {
   }, [view]);
 
   const ready = hasMatch && status !== 'loading';
+  const stale = isStale(status, everLive);
+  const onTab = view === 'predict' || view === 'chat' || view === 'ask';
+  // Match shows the pinned bar once the score card is scrolled away. The other three tabs always show it.
+  const pinnedShown = hasBalls && ((view === 'match' && !cardInView) || onTab);
 
   // Tapping the tab you are on scrolls Match back to the top. Any other tab changes the address.
   const select = (id) => {
-    if (id !== view) {
-      router.navigate(id);
-    } else if (id === 'match') {
-      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-    }
+    if (id !== view) router.navigate(id);
+    else if (id === 'match') scrollMatchToTop();
   };
 
   // Every screen stays mounted and only the current one is shown, so nothing a fan was doing is lost when
@@ -80,7 +104,7 @@ export default function App() {
   );
 
   return (
-    <div className="app">
+    <div className="app" data-pinned={onTab && hasBalls ? '' : undefined}>
       <a
         className="skip-link"
         href="#content"
@@ -91,15 +115,24 @@ export default function App() {
       >
         Skip to content
       </a>
-      <header className="topbar">
-        <p className="brand">Krikbuzz</p>
-        <ConnectionBadge status={status} everLive={everLive} />
-        <button type="button" className="btn secondary account" onClick={goAccount} aria-label={auth.user ? `Account: ${auth.user.name}` : 'Sign in'}>
-          {auth.user ? auth.user.name.split(' ')[0] : 'Sign in'}
-        </button>
-      </header>
+      {ready && <PredictionSync token={auth.token} />}
+      <PinnedScore shown={pinnedShown} stale={stale} />
+      {(view === 'match' || view === 'account') && (
+        <header className="topbar">
+          <p className="brand">Krikbuzz</p>
+          <ConnectionBadge status={status} everLive={everLive} />
+          <button type="button" className="btn secondary account" onClick={goAccount} aria-label={auth.user ? `Account: ${auth.user.name}` : 'Sign in'}>
+            {auth.user ? auth.user.name.split(' ')[0] : 'Sign in'}
+          </button>
+        </header>
+      )}
 
       <main id="content" ref={mainRef} tabIndex={-1}>
+        {onTab && status !== 'live' && (
+          <div className="status-row">
+            <ConnectionBadge status={status} everLive={everLive} />
+          </div>
+        )}
         {auth.expired && (
           <div className="notice" data-tone="bad" role="alert">
             <p>Your session expired. Please sign in again.</p>
@@ -131,7 +164,7 @@ export default function App() {
         {status === 'error' && <ErrorState message={error} onRetry={live.retry} />}
         {status === 'loading' && !hasMatch && <Skeleton lines={4} label="Loading the match" />}
 
-        {panel('match', ready && <MatchView />)}
+        {panel('match', ready && <MatchView auth={auth} goAccount={goAccount} live={live} stale={stale} onScoreVisibility={onScoreVisibility} />)}
         {panel('predict', ready && <PredictView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('chat', ready && <ChatView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('ask', <AskView auth={auth} />)}

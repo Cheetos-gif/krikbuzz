@@ -17,3 +17,12 @@ export function useEverLive(status) {
   if (status === 'live' && !ever) setEver(true); // React allows this: it re-renders at once, before painting
   return ever;
 }
+
+// Is the score on screen possibly out of date? True when the connection dropped after being live, when the app is
+// offline (the score is the saved copy), and on an error. NOT true while loading or on the very first "Connecting":
+// that data was fetched a moment ago. A stale score must not look live (the score card and pinned bar turn grey).
+export const isStale = (status, everLive) => {
+  if (status === 'live' || status === 'loading') return false;
+  if (status === 'reconnecting') return everLive;
+  return true;
+};

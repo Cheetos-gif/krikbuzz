@@ -62,6 +62,10 @@ export function createRouter({ win = globalThis.window } = {}) {
       return true;
     },
     scrollOf: (name) => scrolls[name] ?? 0,
+    // Forget where a screen was scrolled, so the next visit starts at its top (used by "back to the score").
+    resetScroll(name) {
+      delete scrolls[name];
+    },
   };
 }
 

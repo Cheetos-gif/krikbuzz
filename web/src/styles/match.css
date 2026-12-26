@@ -1,0 +1,113 @@
+/* ---- Match: score card, this over, batters, quick prediction, summary, pinned bar, scorecard sheet ----
+   Sizes come from docs/redesign/DESIGN.md and prototype-source.html. Animate only transform and opacity. */
+
+@keyframes rise { from { transform: translateY(40%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } 60% { transform: scale(1.12); } to { transform: none; opacity: 1; } }
+@keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+
+/* ---- score card ---- */
+.score-card {
+  display: flex; flex-direction: column; min-height: 236px; padding: 18px 20px 13px; overflow: hidden;
+  background: var(--lime); color: var(--ink); container-type: inline-size; transition: background 250ms;
+}
+.score-card > * { margin: 0; }
+.score-card[data-stale] { background: var(--muted); } /* a score that may be old must not look live */
+.score-top { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 500; }
+.score-top .team { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+.score-big {
+  flex: 1; display: flex; align-items: baseline; justify-content: flex-start; white-space: nowrap; margin: 6px 0 12px -4px;
+  font-weight: 900; font-stretch: 80%; line-height: 0.8; letter-spacing: -0.04em;
+}
+/* cqw = 1% of the card's width, so the numerals fit at 320, 360 and 390px alike (172px runs at 390). */
+.score-big .runs { font-size: 52cqw; display: inline-block; animation: rise 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.score-card[data-big] .runs { font-size: 40cqw; } /* three digits */
+.score-big .wkts { font-size: 28cqw; font-stretch: 70%; }
+.score-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; font-weight: 600; }
+.score-meta [data-state='won'], .score-meta [data-state='lost'], .score-meta [data-state='tied'] { font-weight: 800; }
+
+/* ---- this over ---- */
+.this-over { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px 0; font-size: 15px; }
+.ball-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.ball-chip {
+  min-width: 34px; height: 34px; padding: 0 4px; border-radius: 34px; display: grid; place-items: center;
+  background: var(--control); color: var(--chalk); border: 2px solid transparent; font-size: 15px; font-weight: 800;
+  animation: pop 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.ball-chip[data-kind='four'], .ball-chip[data-kind='six'] { background: var(--lime); color: var(--ink); }
+.ball-chip[data-kind='wicket'] { background: var(--red); color: var(--ink); }
+.ball-chip[data-kind='extra'] { border-color: var(--amber); color: var(--amber); }
+/* the small chips inside the lime pinned bar: dark, with lime for boundaries */
+.ball-chips[data-mini] { gap: 4px; flex-wrap: nowrap; }
+.ball-chips[data-mini] .ball-chip { min-width: 25px; height: 25px; padding: 0; font-size: 13px; background: var(--ink); color: var(--chalk); border: 0; }
+.ball-chips[data-mini] .ball-chip[data-kind='four'], .ball-chips[data-mini] .ball-chip[data-kind='six'] { color: var(--lime); }
+.ball-chips[data-mini] .ball-chip[data-kind='wicket'] { background: var(--red); color: var(--ink); }
+.ball-chips[data-mini] .ball-chip[data-kind='extra'] { color: var(--amber); }
+
+/* ---- batters and bowler ---- */
+.crease { padding: 10px 8px 0; }
+.crease ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 17px; }
+.crease li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 70px; align-items: baseline; column-gap: 8px; }
+.crease .who { font-weight: 700; overflow-wrap: anywhere; }
+.crease .role { font-size: 14px; color: var(--lime); }
+.crease .fig { font-size: 22px; font-weight: 800; text-align: right; min-width: 2ch; }
+.crease .of { font-size: 14px; color: var(--muted); text-align: right; }
+.crease .bowler { padding-top: 10px; border-top: 1px solid var(--rule); }
+.crease .bowler .role { color: var(--muted); }
+
+.btn.wide { width: 100%; min-height: 48px; font-size: 15px; }
+
+/* ---- quick prediction ---- */
+.quick { padding: 18px; }
+.quick-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.quick h2 { font-size: 21px; }
+.quick .choices { margin-top: 2px; }
+.quick .lock { width: 100%; min-height: 52px; border-radius: 18px; animation: rise 200ms ease-out; }
+.quick-picked { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; animation: rise 250ms ease-out; }
+.quick-picked strong { font-size: 40px; font-weight: 900; font-stretch: 85%; line-height: 1; color: var(--lime); }
+
+/* ---- AI summary ---- */
+.summary-card { padding: 20px; }
+.summary-card > * { margin: 0; }
+.summary-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.summary-card .tag { font-size: 13px; }
+.summary-head { margin: 12px 0 14px; font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; text-wrap: pretty; }
+.summary-card ul { list-style: none; margin: 0; padding: 0; font-size: 16px; }
+.summary-card li { padding: 10px 0; border-top: 1.5px solid var(--ink); }
+.summary-card li:last-child { padding-bottom: 0; }
+
+/* ---- pinned score bar ---- */
+.pinned {
+  position: fixed; z-index: 18; left: 0; right: 0; margin-inline: auto; top: calc(10px + env(safe-area-inset-top));
+  width: min(calc(var(--column) - 24px), calc(100% - 24px)); height: 56px; padding: 0 16px; border: 0; border-radius: 20px;
+  display: flex; align-items: center; gap: 12px; background: var(--lime); color: var(--ink); --ring: var(--ink);
+  transform: translateY(calc(-100% - 24px)); visibility: hidden;
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), background 250ms, visibility 0s 320ms;
+}
+.pinned[data-shown='true'] { transform: none; visibility: visible; transition-delay: 0s; }
+.pinned[data-stale] { background: var(--muted); }
+.pin-score { font-size: 32px; font-weight: 900; font-stretch: 82%; letter-spacing: -0.02em; line-height: 1; }
+.pin-overs { font-size: 15px; font-weight: 600; }
+.pin-chips { flex: 1; display: flex; justify-content: flex-end; }
+.app[data-pinned] main { padding-top: 74px; }
+.status-row { display: flex; padding: 0 8px; }
+
+/* ---- scorecard sheet: a native <dialog> ---- */
+dialog.sheet {
+  margin: auto auto 0; padding: 0; border: 0; width: 100%; max-width: var(--column); max-height: min(88dvh, 720px);
+  overflow-y: auto; border-radius: 32px 32px 0 0; background: var(--chalk); color: var(--ink); --ring: var(--ink);
+}
+dialog.sheet[open] { animation: sheet 340ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+dialog.sheet::backdrop { background: rgba(11, 13, 12, 0.72); }
+html:has(dialog[open]) { overflow: hidden; }
+.sheet-body { padding: 22px 20px 28px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sheet-head h2 { font-size: 32px; font-weight: 900; font-stretch: 90%; line-height: 1.05; }
+.btn.close { flex: none; min-height: 44px; padding: 0 16px; border-radius: 22px; background: #dce0d5; color: var(--ink); font-size: 15px; font-weight: 700; }
+.sheet table { margin-top: 16px; }
+.sheet th, .sheet td { border-bottom: 0; border-top: 1px solid #c3c8bb; padding: 9px 0; }
+.sheet thead th { border-top: 0; color: var(--ink); font-size: 14px; font-weight: 700; padding: 6px 0; }
+.sheet tbody th[scope='row'] { color: var(--ink); font-weight: 700; }
+.sheet .how { display: block; font-size: 14px; font-weight: 400; color: var(--ink-2); }
+.sheet .strong { font-size: 20px; font-weight: 800; }
+.sheet .muted { color: var(--ink-2); }
+.sheet .sheet-body > p { margin-top: 14px; }
