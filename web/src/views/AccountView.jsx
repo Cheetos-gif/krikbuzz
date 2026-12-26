@@ -84,8 +84,12 @@ function AccountSheet({ user, authStore, onDone }) {
 
 // `onDone`: the fan is finished here (signed in, signed out or closed). The app takes them back to the screen they came
 // from, with everything on it as they left it.
-function SignIn({ authStore, onDone }) {
-  const [mode, setMode] = useState('login');
+function SignIn({ authStore, onDone, onSignedIn, modeHint, openKey }) {
+  const [mode, setMode] = useState(modeHint === 'signup' ? 'signup' : 'login');
+  // Opened from the home page's Create account (or Sign in): show that mode each time the screen is opened.
+  useEffect(() => {
+    if (modeHint) setMode(modeHint === 'signup' ? 'signup' : 'login');
+  }, [modeHint, openKey]);
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
@@ -123,7 +127,7 @@ function SignIn({ authStore, onDone }) {
     try {
       if (mode === 'login') await authStore.login(form.email.trim(), form.password);
       else await authStore.signup(form.name.trim(), form.email.trim(), form.password);
-      onDone();
+      onSignedIn();
     } catch (err) {
       setFormError(
         err.status === 401 ? 'That email and password do not match.' : err.status === 409 ? 'That email is already registered. Try signing in.' : err.message,
@@ -195,6 +199,12 @@ function SignIn({ authStore, onDone }) {
   );
 }
 
-export function AccountView({ auth, authStore, onDone }) {
-  return auth.user ? <AccountSheet user={auth.user} authStore={authStore} onDone={onDone} /> : <SignIn authStore={authStore} onDone={onDone} />;
+// `onSignedIn`: after a successful sign in or sign up (defaults to `onDone`). `modeHint`: 'login' or 'signup', when the fan came from
+// a button that names a mode; `openKey` changes each time the screen is opened.
+export function AccountView({ auth, authStore, onDone, onSignedIn = onDone, modeHint, openKey }) {
+  return auth.user ? (
+    <AccountSheet user={auth.user} authStore={authStore} onDone={onDone} />
+  ) : (
+    <SignIn authStore={authStore} onDone={onDone} onSignedIn={onSignedIn} modeHint={modeHint} openKey={openKey} />
+  );
 }

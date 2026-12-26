@@ -1,0 +1,101 @@
+/* ---- The home page (docs/redesign/home/HOME.md; sizes from home-phone-source.html and home-laptop-source.html) ----
+   A layer over the app with its own scroller, so the live connection keeps running underneath. Phone first; from 1000px the
+   laptop picture. Motion: the line draws once, the mascot bobs, the numerals grow as they scroll into view. Reduced motion
+   turns all of it off (base.css). */
+
+@keyframes home-bob { 50% { transform: translateY(-10px) rotate(-3deg); } }
+@keyframes home-swell { from { transform: translateY(110px) scale(0.74); } }
+
+.home {
+  position: fixed; inset: 0; z-index: 30; overflow-x: hidden; overflow-y: auto; background: var(--ink); color: var(--chalk);
+  font-variant-numeric: tabular-nums; overscroll-behavior: contain;
+}
+.home :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+.home-panel[data-tone='chalk'], .home-panel[data-tone='lime'], .home-on { --ring: var(--ink); }
+.home button { font-family: inherit; cursor: pointer; }
+
+/* -- hero -- */
+.home-hero { position: relative; overflow: clip; }
+.home-head { position: relative; z-index: 2; height: 72px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; }
+.home-brand { font-size: 22px; font-weight: 800; font-stretch: 110%; }
+.home-signin { height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--control); color: var(--chalk); font-size: 15px; font-weight: 700; }
+.home-art { display: block; width: 100%; height: auto; overflow: visible; }
+.home-art--phone { aspect-ratio: 390 / 772; }
+.home-art--laptop { display: none; }
+.home-trail, .home-thr { stroke-dasharray: 1; }
+.home-trail { animation: draw 1.3s cubic-bezier(0.4, 0, 0.2, 1); }
+.home-bob { transform-box: fill-box; transform-origin: 50% 50%; animation: home-bob 2.6s ease-in-out infinite; }
+
+.home-foot { position: absolute; left: 20px; right: 20px; bottom: 104px; }
+.home-cta { display: block; }
+.home-lede { margin: 0 0 14px; font-size: 19px; font-weight: 500; line-height: 1.32; text-wrap: pretty; }
+.home-chip { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 16px; }
+.home-chip b { font-weight: 700; }
+
+.home-watch {
+  height: 64px; padding: 0 34px; border: 0; border-radius: 32px; background: var(--lime); color: var(--ink);
+  font-size: 19px; font-weight: 800; white-space: nowrap;
+}
+/* on a phone the only Watch live is the fixed one at the bottom */
+.home-cta .home-watch, .home-on .home-watch { display: none; }
+.home-bar { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--ink) 60%); pointer-events: none; }
+.home-bar .home-watch { width: 100%; pointer-events: auto; }
+
+/* -- three panels: stacked on a phone -- */
+.home-panel { position: relative; height: 460px; overflow: clip; container-type: inline-size; }
+.home-panel[data-tone='chalk'] { background: var(--chalk); color: var(--ink); }
+.home-panel[data-tone='lime'] { background: var(--lime); color: var(--ink); }
+.home-panel[data-tone='card'] { background: var(--card); color: var(--chalk); }
+.home-num {
+  position: absolute; left: 0; right: 0; top: 44px; text-align: center; white-space: nowrap;
+  font-size: min(76.9cqw, 300px); font-weight: 900; line-height: 0.74; letter-spacing: -0.05em; color: var(--ink);
+}
+.home-panel[data-tone='card'] .home-num { color: var(--lime); }
+.home-thread { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.home-copy { position: absolute; left: 20px; right: 20px; top: 302px; }
+.home-copy h2 { margin: 0; font-size: 32px; font-weight: 800; line-height: 1.08; letter-spacing: -0.01em; }
+.home-copy p { margin: 10px 0 0; max-width: 400px; font-size: 18px; line-height: 1.4; text-wrap: pretty; }
+
+/* the numerals grow and the line draws as each panel scrolls into view: the same scroll-driven CSS as the over chapters */
+@supports (animation-timeline: view()) {
+  .home-num { animation: home-swell linear both; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+  .home-thr { animation: draw linear both; animation-timeline: view(); animation-range: entry 20% cover 55%; }
+}
+
+/* -- IT'S ON -- */
+.home-on { position: relative; height: 740px; overflow: clip; background: var(--red); color: var(--ink); }
+.home-on-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.home-on-art--laptop { display: none; }
+.home-on-copy { position: absolute; left: 20px; right: 20px; bottom: 108px; }
+.home-on-copy p { margin: 0 0 16px; font-size: 20px; font-weight: 600; line-height: 1.3; }
+.home-on-buttons { display: block; }
+.home-create { width: 100%; height: 56px; border: 3px solid var(--ink); border-radius: 28px; background: none; color: var(--ink); font-size: 17px; font-weight: 800; }
+
+/* -- laptops: the 1440px picture, centred; backgrounds run edge to edge -- */
+@media (min-width: 1000px) {
+  .home-head { padding: 0 max(48px, calc(50% - 672px)); }
+  .home-hero { height: clamp(560px, 100svh, 900px); }
+  .home-art--phone { display: none; }
+  .home-art--laptop { display: block; position: absolute; top: 72px; left: 50%; translate: -50% 0; width: min(100%, 1440px); height: calc(100% - 72px); aspect-ratio: auto; }
+  .home-foot { left: max(48px, calc(50% - 672px)); right: max(48px, calc(50% - 672px)); bottom: 52px; display: flex; align-items: flex-end; justify-content: space-between; }
+  .home-cta { display: flex; align-items: center; gap: 28px; }
+  .home-cta .home-watch { display: block; height: 68px; }
+  .home-lede { margin: 0; width: 350px; font-size: 20px; line-height: 1.35; }
+  .home-bar { display: none; }
+
+  .home-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-panel { height: 500px; }
+  .home-num { font-size: min(68.75cqw, 330px); }
+  .home-copy { left: 36px; right: 36px; top: 326px; }
+  .home-copy h2 { font-size: 34px; }
+
+  .home-on { height: 520px; }
+  .home-on-art--phone { display: none; }
+  .home-on-art--laptop { display: block; left: 50%; translate: -50% 0; width: min(100%, 1440px); inset: 0 auto 0 50%; }
+  .home-on-copy { left: max(48px, calc(50% - 672px)); right: auto; bottom: 56px; }
+  .home-on-copy p { margin: 0 0 20px; max-width: 620px; font-size: 24px; }
+  .home-on-buttons { display: flex; gap: 12px; }
+  .home-on .home-watch { display: block; height: 60px; background: var(--ink); color: var(--chalk); }
+  .home-create { width: auto; height: 60px; padding: 0 30px; font-size: 19px; }
+}
+.panel[data-view='home'] { display: contents; }

@@ -31,12 +31,21 @@ export function Opening({ onDone }) {
 
   useEffect(() => {
     timers.current.push(setTimeout(close, DRAW_MS));
+    // Touch, wheel and keys are the ways a fan scrolls. A "scroll" event on its own is NOT counted unless the page really moved:
+    // changing screen calls scrollTo (to restore where the screen was), and that fires a scroll event right as the opening
+    // starts. Counting it would end the opening the moment it began.
     const skip = () => close();
-    const events = ['pointerdown', 'keydown', 'wheel', 'touchmove', 'scroll'];
+    const startY = window.scrollY;
+    const moved = () => {
+      if (Math.abs(window.scrollY - startY) > 24) close();
+    };
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
     events.forEach((e) => window.addEventListener(e, skip, { passive: true, capture: true }));
+    window.addEventListener('scroll', moved, { passive: true });
     return () => {
       timers.current.forEach(clearTimeout);
       events.forEach((e) => window.removeEventListener(e, skip, { capture: true }));
+      window.removeEventListener('scroll', moved);
     };
   }, []);
 

@@ -12,6 +12,7 @@ import { SEEN_KEY, shouldOpen } from './lib/opening.js';
 import { router, titleFor } from './lib/route.js';
 import { useAuth, useLive, useRoute } from './lib/useStore.js';
 import { AccountView } from './views/AccountView.jsx';
+import { HomeView } from './views/HomeView.jsx';
 import { AskView } from './views/AskView.jsx';
 import { ChatView } from './views/ChatView.jsx';
 import { MatchView } from './views/MatchView.jsx';
@@ -90,7 +91,8 @@ export default function App() {
   // The opening is decided once, the first time the page has real balls to show. It is drawn OVER the live page, which
   // is already rendering and updating underneath, so it never delays the score.
   const [opening, setOpening] = useState('idle'); // idle | show | skip
-  if (opening === 'idle' && ready && hasBalls) {
+  // It waits while Home is showing: the opening belongs to Match, so Home must not use it up.
+  if (opening === 'idle' && ready && hasBalls && view !== 'home') {
     let seen = false;
     try {
       seen = Boolean(sessionStorage.getItem(SEEN_KEY));
@@ -101,6 +103,7 @@ export default function App() {
   }
   const closeOpening = useCallback(() => setOpening('skip'), []);
   const stale = isStale(status, everLive);
+  const onHome = view === 'home';
   const onTab = shown === 'predict' || shown === 'chat' || shown === 'ask';
   // Match shows the pinned bar once the score card is scrolled away. The other three tabs always show it.
   const pinnedShown = hasBalls && ((shown === 'match' && !cardInView) || onTab);
@@ -139,7 +142,9 @@ export default function App() {
       {opening === 'show' && <Opening onDone={closeOpening} />}
       {shown === 'match' && (
         <header className="topbar">
-          <p className="brand">Krikbuzz</p>
+          <button type="button" className="brand" onClick={() => router.navigate('home')}>
+            Krikbuzz
+          </button>
           <ConnectionBadge status={status} everLive={everLive} />
           <button type="button" className="btn secondary account" onClick={goAccount} aria-label={auth.user ? `Account: ${auth.user.name}` : 'Sign in'}>
             {auth.user ? auth.user.name.split(' ')[0] : 'Sign in'}
@@ -148,12 +153,12 @@ export default function App() {
       )}
 
       <main id="content" ref={mainRef} tabIndex={-1}>
-        {onTab && status !== 'live' && (
+        {!onHome && onTab && status !== 'live' && (
           <div className="status-row">
             <ConnectionBadge status={status} everLive={everLive} />
           </div>
         )}
-        {auth.expired && view !== 'account' && (
+        {!onHome && auth.expired && view !== 'account' && (
           <div className="notice" data-tone="bad" role="alert">
             <p>Your session expired. Please sign in again.</p>
             <button
@@ -168,12 +173,12 @@ export default function App() {
             </button>
           </div>
         )}
-        {notice && (
+        {!onHome && notice && (
           <p className="notice" data-tone="good" role="status">
             {notice}
           </p>
         )}
-        {status === 'offline' && (
+        {!onHome && status === 'offline' && (
           <p className="notice" data-tone="quiet" role="status">
             <span>
               You're offline. This is the score as of{' '}
@@ -181,17 +186,29 @@ export default function App() {
             </span>
           </p>
         )}
-        {status === 'error' && <ErrorState message={error} onRetry={live.retry} />}
-        {status === 'loading' && !hasMatch && <Skeleton lines={4} label="Loading the match" />}
+        {!onHome && status === 'error' && <ErrorState message={error} onRetry={live.retry} />}
+        {!onHome && status === 'loading' && !hasMatch && <Skeleton lines={4} label="Loading the match" />}
 
+        {panel('home', <HomeView user={auth.user} watch={() => router.navigate('match')} join={(mode) => router.navigate('account', `?mode=${mode}`)} />)}
         {panel('match', ready && <MatchView auth={auth} goAccount={goAccount} live={live} stale={stale} onScoreVisibility={onScoreVisibility} />)}
         {panel('predict', ready && <PredictView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('chat', ready && <ChatView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('ask', <AskView auth={auth} />)}
-        {panel('account', <AccountView auth={auth} authStore={authStore} onDone={() => router.navigate(router.returnTo())} />)}
+        {panel(
+          'account',
+          <AccountView
+            auth={auth}
+            authStore={authStore}
+            onDone={() => router.navigate(router.returnTo())}
+            // After signing in from the home page the fan goes to Match, not back to Home. Closing without signing in goes back.
+            onSignedIn={() => router.navigate(router.returnTo() === 'home' ? 'match' : router.returnTo())}
+            modeHint={view === 'account' ? new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('mode') : null}
+            openKey={view === 'account' ? window.location.hash : ''}
+          />,
+        )}
       </main>
 
-      <TabBar view={shown} onSelect={select} inert={view === 'account'} />
+      {!onHome && <TabBar view={shown} onSelect={select} inert={view === 'account'} />}
     </div>
   );
 }

@@ -5,7 +5,11 @@
 // leaves a screen its scroll position is written down at the moment the address changes (before the page
 // re-renders), and the app puts it back when they return.
 
-export const VIEWS = ['match', 'predict', 'chat', 'ask', 'account'];
+export const VIEWS = ['match', 'predict', 'chat', 'ask', 'account', 'home'];
+
+// The home page is shown to a browser that has not seen it, when the address has no # part. The key is written when the fan
+// leaves the page. If storage is blocked the page still works: it just shows again on the next visit.
+export const HOME_SEEN_KEY = 'krikbuzz.home.seen';
 
 const TITLES = {
   match: 'Match',
@@ -13,6 +17,7 @@ const TITLES = {
   chat: 'Chat',
   ask: 'Ask',
   account: 'Account',
+  home: null,
 };
 
 const nameOf = (hash) => String(hash).replace(/^#\/?/, '').split(/[?/]/)[0];
@@ -21,14 +26,19 @@ export const parseHash = (hash = '') => (VIEWS.includes(nameOf(hash)) ? nameOf(h
 
 export const hashFor = (view) => `#/${view}`;
 
-export const titleFor = (view) => `${TITLES[view] ?? TITLES.match} · Krikbuzz Live`;
+export const titleFor = (view) => (view === 'home' ? 'Krikbuzz Live' : `${TITLES[view] ?? TITLES.match} · Krikbuzz Live`);
 
 // An empty hash is the first page the fan landed on (Match), for example after pressing Back all the way. A hash
 // that names something else, such as an in-page link like #content, is not a screen change and is left alone.
 const isScreenHash = (hash = '') => hash === '' || hash === '#' || VIEWS.includes(nameOf(hash));
 
-export function createRouter({ win = globalThis.window } = {}) {
-  let view = parseHash(win?.location?.hash);
+export function createRouter({ win = globalThis.window, storage } = {}) {
+  const store = storage ?? (() => { try { return win?.localStorage; } catch { return undefined; } })();
+  const homeSeen = () => { try { return Boolean(store?.getItem(HOME_SEEN_KEY)); } catch { return false; } };
+  const markHomeSeen = () => { try { store?.setItem(HOME_SEEN_KEY, '1'); } catch { /* blocked: Home shows again next time */ } };
+  const startHash = win?.location?.hash ?? '';
+  // Home only for a first visit with no # part. A link to #/predict, #/match and so on skips it.
+  let view = (startHash === '' || startHash === '#') && !homeSeen() ? 'home' : parseHash(startHash);
   // By default the browser puts the page back where it was on Back and Forward, and it does that BEFORE the
   // hashchange event, so the router would note the wrong position. The router does this job itself.
   if (win?.history && 'scrollRestoration' in win.history) win.history.scrollRestoration = 'manual';
@@ -44,6 +54,7 @@ export function createRouter({ win = globalThis.window } = {}) {
     const next = parseHash(win.location.hash);
     if (next === view) return;
     scrolls[view] = win.scrollY ?? 0; // still the old screen's position: React has not re-rendered yet
+    if (view === 'home') markHomeSeen(); // the fan has left the home page
     if (next === 'account') cameFrom = view;
     view = next;
     listeners.forEach((l) => l());
@@ -60,9 +71,10 @@ export function createRouter({ win = globalThis.window } = {}) {
       };
     },
     // Returns false when you are already there (no new history entry for the same screen).
-    navigate(next) {
+    // `suffix` is an optional "?mode=signup" after the screen name, for example to open Account in the right mode.
+    navigate(next, suffix = '') {
       if (next === view) return false;
-      win.location.hash = hashFor(next);
+      win.location.hash = hashFor(next) + suffix;
       return true;
     },
     scrollOf: (name) => scrolls[name] ?? 0,
