@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRouter, hashFor, parseHash, titleFor } from '../lib/route.js';
+import { HOME_SEEN_KEY, createRouter, hashFor, parseHash, titleFor } from '../lib/route.js';
 
 // A tiny stand-in for `window`: setting location.hash fires "hashchange" a moment later, like a browser.
 function fakeWindow(initialHash = '') {
@@ -28,6 +28,10 @@ function fakeWindow(initialHash = '') {
   return win;
 }
 const tick = () => new Promise((resolve) => queueMicrotask(resolve));
+// Browser storage stand-ins. `seen`: this browser has already seen the home page.
+const memory = (initial = {}) => { const data = { ...initial }; return { getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = String(v); }, data }; };
+const seen = memory({ [HOME_SEEN_KEY]: '1' });
+const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
 
 describe('addresses', () => {
   it('reads the screen from the hash, and falls back to Match for anything unknown', () => {
@@ -55,7 +59,7 @@ describe('addresses', () => {
 describe('router', () => {
   it('starts on the screen named in the address, so a shared link opens the right tab', () => {
     expect(createRouter({ win: fakeWindow('#/chat') }).getSnapshot()).toBe('chat');
-    expect(createRouter({ win: fakeWindow('') }).getSnapshot()).toBe('match');
+    expect(createRouter({ win: fakeWindow(''), storage: seen }).getSnapshot()).toBe('match'); // a returning visit, no # part
   });
 
   it('navigating changes the address, and the screen follows the event', async () => {
@@ -110,7 +114,7 @@ describe('router', () => {
 
   it('remembers where each screen was scrolled to, and returns it when you come back', () => {
     const win = fakeWindow();
-    const router = createRouter({ win });
+    const router = createRouter({ win, storage: seen });
     router.subscribe(() => {});
     win.scrollY = 640; // reading the feed on Match
     win.setHashFromOutside('#/chat');
@@ -149,7 +153,7 @@ describe('router', () => {
 
   it('resetScroll makes the next visit to a screen start at its top', () => {
     const win = fakeWindow();
-    const router = createRouter({ win });
+    const router = createRouter({ win, storage: seen });
     router.subscribe(() => {});
     win.scrollY = 500;
     win.setHashFromOutside('#/chat');
@@ -166,5 +170,63 @@ describe('router', () => {
     expect(win.listenerCount()).toBe(1);
     stop();
     expect(win.listenerCount()).toBe(0);
+  });
+});
+
+describe('the home page', () => {
+  it('shows on a first visit with no # part, and calls itself just "Krikbuzz Live"', () => {
+    expect(createRouter({ win: fakeWindow(''), storage: memory() }).getSnapshot()).toBe('home');
+    expect(createRouter({ win: fakeWindow('#'), storage: memory() }).getSnapshot()).toBe('home');
+    expect(titleFor('home')).toBe('Krikbuzz Live');
+  });
+
+  it('is skipped on a later visit: the app opens on Match', () => {
+    expect(createRouter({ win: fakeWindow(''), storage: memory({ [HOME_SEEN_KEY]: '1' }) }).getSnapshot()).toBe('match');
+  });
+
+  it('is skipped by a direct link to any other screen, even on a first visit', () => {
+    for (const name of ['match', 'predict', 'chat', 'ask']) {
+      expect(createRouter({ win: fakeWindow('#/' + name), storage: memory() }).getSnapshot()).toBe(name);
+    }
+  });
+
+  it('is remembered when the fan leaves it, not before', () => {
+    const storage = memory();
+    const win = fakeWindow('');
+    const router = createRouter({ win, storage });
+    router.subscribe(() => {});
+    expect(storage.data[HOME_SEEN_KEY]).toBeUndefined(); // only looking at it
+    win.setHashFromOutside('#/match');
+    expect(storage.data[HOME_SEEN_KEY]).toBe('1');
+    expect(createRouter({ win: fakeWindow(''), storage }).getSnapshot()).toBe('match');
+  });
+
+  it('can be opened again on purpose, even after it has been seen', () => {
+    const win = fakeWindow('#/match');
+    const router = createRouter({ win, storage: seen });
+    router.subscribe(() => {});
+    router.navigate('home');
+    win.fire();
+    expect(router.getSnapshot()).toBe('home');
+  });
+
+  it('still works when storage is blocked: it shows each visit, and leaving it does not throw', () => {
+    const win = fakeWindow('');
+    const router = createRouter({ win, storage: blocked });
+    router.subscribe(() => {});
+    expect(router.getSnapshot()).toBe('home');
+    expect(() => win.setHashFromOutside('#/match')).not.toThrow();
+    expect(router.getSnapshot()).toBe('match');
+  });
+
+  it('sign in opened from home returns to home when closed (Account remembers it came from home)', () => {
+    const win = fakeWindow('');
+    const router = createRouter({ win, storage: memory() });
+    router.subscribe(() => {});
+    router.navigate('account', '?mode=signup');
+    win.fire();
+    expect(router.getSnapshot()).toBe('account');
+    expect(parseHash(win.location.hash)).toBe('account'); // "?mode=signup" does not change which screen it is
+    expect(router.returnTo()).toBe('home');
   });
 });

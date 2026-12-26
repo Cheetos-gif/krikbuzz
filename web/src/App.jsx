@@ -138,7 +138,7 @@ export default function App() {
         Skip to content
       </a>
       {ready && <PredictionSync token={auth.token} />}
-      <PinnedScore shown={pinnedShown} stale={stale} />
+      {!onHome && <PinnedScore shown={pinnedShown} stale={stale} />}
       {opening === 'show' && <Opening onDone={closeOpening} />}
       {shown === 'match' && (
         <header className="topbar">
