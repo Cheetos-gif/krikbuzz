@@ -45,6 +45,9 @@ export default function App() {
   const hasBalls = useLive((s) => s.balls.length > 0);
   const auth = useAuth();
   const view = useRoute();
+  // Signed in, Account is a sheet over the screen the fan came from, so that screen stays on show behind it. Signed
+  // out, Account is a full-screen sign in and covers everything. `shown` is the screen drawn underneath.
+  const shown = view === 'account' && auth.user ? router.returnTo() : view;
   const everLive = useEverLive(status);
   const mainRef = useRef(null);
   const firstRender = useRef(true);
@@ -66,7 +69,8 @@ export default function App() {
   // All screens share one page scroll. Put back how far this screen was scrolled when the fan left it (the
   // router wrote that down at the moment the address changed). A screen never visited starts at the top.
   useLayoutEffect(() => {
-    if (!firstRender.current) window.scrollTo(0, router.scrollOf(view));
+    // The Account sheet sits over its screen, which is already where the fan left it: do not move the page.
+    if (!firstRender.current && view !== 'account') window.scrollTo(0, router.scrollOf(view));
   }, [view]);
 
   // When the screen changes, move focus to the page so a keyboard or screen-reader user starts at the top of the
@@ -82,9 +86,9 @@ export default function App() {
 
   const ready = hasMatch && status !== 'loading';
   const stale = isStale(status, everLive);
-  const onTab = view === 'predict' || view === 'chat' || view === 'ask';
+  const onTab = shown === 'predict' || shown === 'chat' || shown === 'ask';
   // Match shows the pinned bar once the score card is scrolled away. The other three tabs always show it.
-  const pinnedShown = hasBalls && ((view === 'match' && !cardInView) || onTab);
+  const pinnedShown = hasBalls && ((shown === 'match' && !cardInView) || onTab);
 
   // Tapping the tab you are on scrolls Match back to the top. Any other tab changes the address.
   const select = (id) => {
@@ -96,7 +100,7 @@ export default function App() {
   // they switch: a half-typed message, a chosen range, the Ask answers. A hidden screen is out of the page and
   // out of the keyboard order, and React runs its effect cleanups, which is what stops the microphone.
   const panel = (id, content) => (
-    <Activity mode={view === id ? 'visible' : 'hidden'}>
+    <Activity mode={shown === id || (id === 'account' && view === 'account') ? 'visible' : 'hidden'}>
       <div className="panel" data-view={id}>
         {content}
       </div>
@@ -104,7 +108,7 @@ export default function App() {
   );
 
   return (
-    <div className="app" data-pinned={onTab && hasBalls ? '' : undefined}>
+    <div className="app" data-pinned={onTab && hasBalls ? '' : undefined} data-account={view === 'account' ? '' : undefined}>
       <a
         className="skip-link"
         href="#content"
@@ -117,7 +121,7 @@ export default function App() {
       </a>
       {ready && <PredictionSync token={auth.token} />}
       <PinnedScore shown={pinnedShown} stale={stale} />
-      {(view === 'match' || view === 'account') && (
+      {shown === 'match' && (
         <header className="topbar">
           <p className="brand">Krikbuzz</p>
           <ConnectionBadge status={status} everLive={everLive} />
@@ -133,7 +137,7 @@ export default function App() {
             <ConnectionBadge status={status} everLive={everLive} />
           </div>
         )}
-        {auth.expired && (
+        {auth.expired && view !== 'account' && (
           <div className="notice" data-tone="bad" role="alert">
             <p>Your session expired. Please sign in again.</p>
             <button
@@ -168,10 +172,10 @@ export default function App() {
         {panel('predict', ready && <PredictView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('chat', ready && <ChatView auth={auth} live={live} goAccount={goAccount} />)}
         {panel('ask', <AskView auth={auth} />)}
-        {panel('account', <AccountView auth={auth} authStore={authStore} onDone={() => router.navigate('match')} />)}
+        {panel('account', <AccountView auth={auth} authStore={authStore} onDone={() => router.navigate(router.returnTo())} />)}
       </main>
 
-      <TabBar view={view} onSelect={select} />
+      <TabBar view={shown} onSelect={select} inert={view === 'account'} />
     </div>
   );
 }

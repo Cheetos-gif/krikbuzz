@@ -7,12 +7,13 @@ export const TABS = [
   { id: 'ask', label: 'Ask' },
 ];
 
-export function TabBar({ view, onSelect }) {
+// `inert`: set while the Account screen covers the page, so the keyboard cannot reach tabs hidden behind it.
+export function TabBar({ view, onSelect, inert = false }) {
   const index = TABS.findIndex((t) => t.id === view);
   return (
     <>
       <div className="tabfade" aria-hidden="true" />
-      <nav className="tabbar" aria-label="Sections" style={{ '--tab': Math.max(index, 0) }} data-idle={index < 0 ? '' : undefined}>
+      <nav className="tabbar" aria-label="Sections" inert={inert} style={{ '--tab': Math.max(index, 0) }} data-idle={index < 0 ? '' : undefined}>
         <span className="tabbar-pill" aria-hidden="true" />
         {TABS.map((t) => (
           <button key={t.id} type="button" className="tab" aria-current={view === t.id ? 'page' : undefined} onClick={() => onSelect(t.id)}>

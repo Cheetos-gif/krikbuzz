@@ -48,7 +48,9 @@ export function EmptyState({ title, children }) {
 
 // A form field with its label wired to the input, and any error wired to it with aria-describedby, so a
 // screen reader says "Email, required, invalid entry, <the error>".
-export function Field({ id, label, error, hint, ...inputProps }) {
+// `hintHidden`: the hint is still read out with the field (aria-describedby) but not drawn, for a design that shows
+// the same words as the placeholder.
+export function Field({ id, label, error, hint, hintHidden = false, ...inputProps }) {
   const errId = `${id}-error`;
   const hintId = `${id}-hint`;
   return (
@@ -61,7 +63,7 @@ export function Field({ id, label, error, hint, ...inputProps }) {
         {...inputProps}
       />
       {hint && (
-        <span id={hintId} className="muted small">
+        <span id={hintId} className={hintHidden ? 'sr-only' : 'muted small'}>
           {hint}
         </span>
       )}
