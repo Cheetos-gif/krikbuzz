@@ -122,7 +122,7 @@ Keep all four source labels, the five suggestions as a sideways-scrolling row, v
 Full screen. Red with the ball that broke the stumps for sign in, lime with the helmet and bat for create account. The background colour and mascot swap when the mode changes.
 - Put the SVG **inline in the DOM** (a component), not in an `<img>`: its lettering uses Archivo, which an image cannot load.
 - The form is a chalk panel with thick ink outlines. When the keyboard is open or the screen is short, the artwork gives up space and the page scrolls. The form never does.
-- Keep every existing validation, message, hint and autocomplete value from `AccountView`. Password hint: "At least 4 characters." (The mockup's "Off in this mockup" text must not be copied.)
+- Keep every existing validation, message, hint and autocomplete value from `AccountView`. Password hint: "At least 6 characters." (a new password needs 6; signing in accepts any length, so older accounts still work). The mockup's "Off in this mockup" text must not be copied.
 - After signing in, go back to where the fan came from, with their chosen range still selected.
 - Signed in: a sheet with name, email, admin badge and Sign out.
 
