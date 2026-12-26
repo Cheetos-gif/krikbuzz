@@ -1,11 +1,14 @@
 # Krikbuzz Live
 
 Real-time cricket match centre with AI: live scoreboard, ball-by-ball feed, predictions, chat and "Ask the match".
-Brief: [docs/BRIEF.md](docs/BRIEF.md). Plan: [docs/PLAN.md](docs/PLAN.md). Design decisions (reconnect, AI guardrails, scaling): [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md). Learning notes: [WALKTHROUGH.md](WALKTHROUGH.md).
+
+**Live:** https://api-krikbuzz.upayan.dev (the website, `/api` and `/ws` on one link; the always-live demo match is `demo`).
+
+Brief: [docs/BRIEF.md](docs/BRIEF.md). Plan: [docs/PLAN.md](docs/PLAN.md). Design decisions (reconnect, AI guardrails, scaling): [docs/DESIGN_DECISIONS.md](docs/DESIGN_DECISIONS.md). The 2026 website redesign: [docs/redesign/DESIGN.md](docs/redesign/DESIGN.md). Learning notes: [WALKTHROUGH.md](WALKTHROUGH.md).
 
 ## Run locally
 
-Requires Node 22 and Docker.
+Requires Node 22 and Docker (or any Postgres 16+ on port 5433 with the databases `krikbuzz` and `krikbuzz_test`; the AI key is optional, and the tests use a fake AI and never call a real one).
 
 ```sh
 cp .env.example .env          # then edit if needed
@@ -21,7 +24,7 @@ npm test                      # unit + API tests (uses TEST_DATABASE_URL)
 - `server/src/sim/` ball simulator (pure engine + database runner)
 - `server/src/routes/` HTTP API
 - `server/src/db/schema.sql` Postgres tables
-- `web/` React site (Vite). `cd web && npm install && npm run dev`; tests with `npm test`. Deployed on Vercel; see `web/.env.example` for the backend URLs
+- `web/` React site (Vite). `cd web && npm install && npm run dev` (the dev server reads the API at `http://localhost:3000`); tests with `npm test`; `npm run build` for the production site. In production the server image carries the built site, so one link serves the page, `/api` and `/ws`. `web/.env.example` lists the backend URLs for a separate host such as Vercel
 - `deploy/` and `docs/DEPLOY.md` the backend on a VM: Docker, Postgres and Caddy (HTTPS/WSS)
 
 ## API

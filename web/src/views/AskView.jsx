@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, matchPath } from '../lib/api.js';
+import { askNumeral, numeralSize } from '../lib/ask.js';
+import { useVisualViewport } from '../lib/useVisualViewport.js';
 import { createVoiceInput, speak as speakAloud, speechErrorText, speechSupport } from '../lib/speech.js';
 
 const SUGGESTIONS = ["What's the score?", 'Who is the top scorer?', 'Who is the best bowler?', 'What happened on the last ball?', 'What is the run rate?'];
@@ -11,10 +13,18 @@ const SOURCE_LABEL = {
   fallback: 'AI unavailable',
 };
 
+const MicIcon = () => (
+  <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+);
+
 // `speech` can be replaced in tests; in the browser it is the real thing.
 export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud } }) {
   const { token } = auth;
   const { Recognition, canSpeak } = speech;
+  useVisualViewport();
   const [question, setQuestion] = useState('');
   const [history, setHistory] = useState([]); // newest first
   const [error, setError] = useState(null);
@@ -30,14 +40,18 @@ export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud
     readAloudRef.current = readAloud;
   }, [readAloud]);
 
-  // Leaving the page stops the microphone and any voice that is still talking.
-  useEffect(
-    () => () => {
+  // The tabs stay mounted, so leaving this one is a HIDE, not an unmount. React runs an effect's cleanup when a
+  // tab is hidden and runs the effect again when it comes back, so this is where the microphone and any voice
+  // are stopped. `showingRef` also stops an answer that arrives after the fan has left from being read aloud.
+  const showingRef = useRef(false);
+  useEffect(() => {
+    showingRef.current = true;
+    return () => {
+      showingRef.current = false;
       voiceRef.current?.abort();
       stopSpeaking.current();
-    },
-    [],
-  );
+    };
+  }, []);
 
   async function ask(q) {
     const text = q.trim();
@@ -51,7 +65,7 @@ export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud
       const { answer, source } = await api(matchPath('/ask'), { method: 'POST', token, body: { question: text } });
       setHistory((h) => [{ id: crypto.randomUUID(), question: text, answer, source }, ...h].slice(0, 6));
       setQuestion('');
-      if (readAloudRef.current && canSpeak) {
+      if (readAloudRef.current && canSpeak && showingRef.current) {
         try {
           stopSpeaking.current = speech.speak(answer);
         } catch {
@@ -96,88 +110,104 @@ export function AskView({ auth, speech = { ...speechSupport(), speak: speakAloud
     voice.start();
   }
 
+  const [latest, ...earlier] = history;
+  const numeral = latest ? askNumeral(latest.answer, latest.source) : null;
+
   return (
     <>
-      <h1 className="view-title">Ask the match</h1>
-      <form
-        className="card"
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(question);
-        }}
-      >
-        <div className="field">
-          <label htmlFor="question">Your question</label>
-          <input
-            id="question"
-            type="text"
-            value={question}
-            maxLength={300}
-            onChange={(e) => setQuestion(e.target.value)}
-            autoComplete="off"
-            aria-describedby={['ask-hint', error && 'ask-error'].filter(Boolean).join(' ')}
-            aria-invalid={error ? 'true' : undefined}
-          />
-          <span id="ask-hint" className="small muted">
-            Answers come only from this match's data. Anything else is refused, and numbers are never invented.
-          </span>
-          {error && (
-            <span id="ask-error" className="error" role="alert">
-              {error}
-            </span>
+      <h1 className="sr-only">Ask the match</h1>
+      <section aria-labelledby="answers-h" className="ask-scroll">
+        <h2 id="answers-h" className="sr-only">
+          Answers
+        </h2>
+        {/* One polite region: a new answer is announced when it is added, without moving focus. */}
+        <div role="log" aria-live="polite" aria-relevant="additions">
+          {!latest ? (
+            <p className="ask-empty">Ask about the score, the top scorer, the best bowler or the last ball. Answers come only from this match&apos;s data: anything else is refused, and numbers are never invented.</p>
+          ) : (
+            <>
+              <article key={latest.id} className="ask-now" data-source={latest.source}>
+                <p className="ask-q">{latest.question}</p>
+                {/* The number is only decoration: the sentence below always says it too. */}
+                {numeral && (
+                  <div className="ask-numeral" data-size={numeralSize(numeral)} aria-hidden="true">
+                    {numeral}
+                  </div>
+                )}
+                <p className="ask-a">{latest.answer}</p>
+                <div className="ask-meta">
+                  <span className="ask-source">{SOURCE_LABEL[latest.source] ?? latest.source}</span>
+                </div>
+              </article>
+              {earlier.map((h) => (
+                <article key={h.id} className="ask-earlier" data-source={h.source}>
+                  <p className="ask-q">{h.question}</p>
+                  <p className="ask-a-small">{h.answer}</p>
+                  <p className="ask-source">{SOURCE_LABEL[h.source] ?? h.source}</p>
+                </article>
+              ))}
+            </>
           )}
         </div>
-        <div className="row">
-          <button type="submit" className="btn" disabled={busy}>
-            {busy ? 'Asking…' : 'Ask'}
-          </button>
-          {Recognition && (
-            <button type="button" className="btn secondary" aria-pressed={listening} onClick={toggleListening} disabled={busy}>
-              {listening ? 'Stop listening' : 'Speak your question'}
-            </button>
-          )}
-        </div>
-        {/* Announces that the microphone is on, politely, without moving focus. */}
-        <p className="small muted" role="status">
-          {listening ? 'Listening… ask your question now.' : ''}
-        </p>
+      </section>
+
+      <div className="ask-controls">
         {canSpeak && (
-          <label className="row small">
-            <input type="checkbox" checked={readAloud} onChange={(e) => changeReadAloud(e.target.checked)} />
-            Read answers aloud
+          <label className="aloud" data-on={readAloud || undefined}>
+            <input type="checkbox" aria-label="Read answers aloud" checked={readAloud} onChange={(e) => changeReadAloud(e.target.checked)} />
+            <span aria-hidden="true">{readAloud ? 'Reading aloud' : 'Read aloud'}</span>
           </label>
         )}
-        <div className="chips" role="group" aria-label="Suggested questions">
+        <div className="ask-chips" role="group" aria-label="Suggested questions">
           {SUGGESTIONS.map((s) => (
             <button key={s} type="button" className="chip" disabled={busy} onClick={() => ask(s)}>
               {s}
             </button>
           ))}
         </div>
-      </form>
-
-      <section aria-labelledby="answers-h" className="qa">
-        <h2 id="answers-h" className="sr-only">
-          Answers
-        </h2>
-        {/* One polite region: a new answer is announced when it is added, without moving focus. */}
-        <div role="log" aria-live="polite" aria-relevant="additions">
-          {history.length === 0 ? (
-            <p className="muted">Ask about the score, the top scorer, the best bowler or the last ball.</p>
-          ) : (
-            history.map((h) => (
-              <article key={h.id} className="qa card">
-                <p className="muted small">{h.question}</p>
-                <p className="answer" data-source={h.source}>
-                  {h.answer}
-                </p>
-                <p className="small muted">{SOURCE_LABEL[h.source] ?? h.source}</p>
-              </article>
-            ))
+        <form
+          className="ask-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(question);
+          }}
+        >
+          <label htmlFor="question" className="sr-only">
+            Your question
+          </label>
+          <input
+            id="question"
+            type="text"
+            className="ask-input"
+            value={question}
+            maxLength={300}
+            placeholder={listening ? 'Listening…' : 'Ask about this match'}
+            onChange={(e) => setQuestion(e.target.value)}
+            autoComplete="off"
+            enterKeyHint="send"
+            aria-describedby={error ? 'ask-error' : undefined}
+            aria-invalid={error ? 'true' : undefined}
+          />
+          {Recognition && (
+            <button type="button" className="ask-mic" data-on={listening || undefined} aria-pressed={listening} aria-label={listening ? 'Stop listening' : 'Speak your question'} onClick={toggleListening} disabled={busy}>
+              <MicIcon />
+            </button>
           )}
-        </div>
-      </section>
+          <button type="submit" className="ask-go" disabled={busy}>
+            {busy ? 'Asking…' : 'Ask'}
+          </button>
+        </form>
+        {/* Announces that the microphone is on, politely, without moving focus. */}
+        <p className="sr-only" role="status">
+          {listening ? 'Listening… ask your question now.' : ''}
+        </p>
+        {error && (
+          <p id="ask-error" className="ask-error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
     </>
   );
 }

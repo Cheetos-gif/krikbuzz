@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Krikbuzz Live prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<style>
+body{margin:0}
+.kb button,.kb input{font:inherit;color:inherit}
+.kb button{cursor:pointer;transition:transform .15s}.kb button:active{transform:scale(.96)}
+.kb :focus-visible{outline:3px solid #fff;outline-offset:2px}
+.kb .scr{scrollbar-width:none;overscroll-behavior:contain}
+@keyframes tickA{from{transform:translateY(38%);opacity:0}}
+@keyframes tickB{from{transform:translateY(38%);opacity:0}}
+@keyframes popA{from{transform:scale(.3)}}
+@keyframes popB{from{transform:scale(.3)}}
+@keyframes wipe{from{clip-path:circle(0% at 82% 88%)}}
+@keyframes slam{from{transform:scale(1.7) rotate(-5deg);opacity:0}}
+@keyframes rise{from{transform:translateY(14px);opacity:0}}
+@keyframes sheet{from{transform:translateY(100%)}}
+@keyframes bob{50%{transform:translateY(-7px) rotate(-1.2deg)}}
+@keyframes draw{from{stroke-dashoffset:1}}
+@keyframes swell{from{transform:translateY(120px) scale(.72)}}
+@supports (animation-timeline:view()){.kb .num{animation:swell linear both;animation-timeline:view();animation-range:entry 0% cover 48%}.kb .thr{animation:draw linear both;animation-timeline:view();animation-range:entry 20% cover 58%}}
+@media (prefers-reduced-motion:reduce){.kb *{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div class="kb" style="position: relative; width: 390px; height: 844px; overflow: hidden; background: #0B0D0C; color: #F4F6EF; font-family: Archivo, 'Arial Narrow', sans-serif; font-size: 16px; line-height: 1.4; font-variant-numeric: tabular-nums">
+
+<p aria-live="polite" style="position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%)">{{spoken}}</p>
+
+<!-- Live -->
+<div class="scr" ref="{{liveRef}}" onScroll="{{onScroll}}" style="position: absolute; inset: 0; overflow-y: auto; display: {{showLive}}">
+  <div style="height: 64px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between">
+    <button onClick="{{replay}}" aria-label="Krikbuzz Live, replay the opening" style="height: 44px; padding: 0; border: 0; background: none; font-size: 20px; font-weight: 800; font-stretch: 110%">Krikbuzz</button>
+    <span style="display: flex; align-items: center; gap: 8px"><span role="status" style="display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 99px; background: #FF4D4D; color: #0B0D0C; font-size: 14px; font-weight: 700"><span style="width: 7px; height: 7px; border-radius: 9px; background: #0B0D0C"></span>Live</span>
+    <button onClick="{{openAccount}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #262B27; font-size: 15px; font-weight: 700">{{account}}</button></span>
+  </div>
+
+  <section aria-label="Score" style="position: relative; margin: 0 12px; height: 236px; border-radius: 28px; overflow: hidden; background: {{accent}}; color: #0B0D0C">
+    <div style="padding: 18px 20px 0; display: flex; justify-content: space-between; font-size: 16px; font-weight: 700"><span>{{team}}</span><span style="font-weight: 500">{{inningsText}}</span></div>
+    <div style="position: absolute; left: 14px; bottom: 44px; display: flex; align-items: baseline; font-weight: 900; font-stretch: 80%; line-height: .74; letter-spacing: -.04em">
+      <span style="display: inline-block; font-size: {{runsSize}}; animation: {{tickAnim}}">{{runs}}</span><span style="font-size: 92px; font-stretch: 70%">/{{wkts}}</span>
+    </div>
+    <div style="position: absolute; left: 20px; right: 20px; bottom: 13px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 600"><span>{{overs}} of 10 overs</span><span>{{rateText}}</span></div>
+    <sc-if value="{{moment}}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; inset: 0; background: {{momentBg}}; color: {{momentInk}}; animation: wipe .38s cubic-bezier(.2,.8,.2,1)">
+        <div style="position: absolute; left: 0; right: 0; top: 26px; text-align: center; font-size: {{momentSize}}; font-weight: 900; font-stretch: {{momentStretch}}; line-height: .8; letter-spacing: -.04em; animation: slam .42s cubic-bezier(.2,1.3,.4,1)">{{momentWord}}</div>
+        <svg aria-hidden="true" viewBox="0 0 366 236" style="position: absolute; inset: 0; width: 100%; height: 100%"><path d="{{momentPath}}" pathLength="1" stroke-dasharray="1" fill="none" stroke="{{momentLine}}" stroke-width="6" stroke-linecap="round" style="animation: draw .7s ease-out"></path></svg>
+        <div style="position: absolute; left: 20px; right: 20px; bottom: 13px; font-size: 17px; font-weight: 700">{{momentText}}</div>
+      </div>
+    </sc-if>
+  </section>
+
+  <div style="padding: 16px 20px 0; display: flex; align-items: center; gap: 7px">
+    <span style="flex: 1; font-size: 15px; color: #B4BAAF">Over {{overNow}}</span>
+    <sc-for list="{{thisOver}}" as="b" hint-placeholder-count="6">
+      <span aria-label="{{b.say}}" style="min-width: 34px; height: 34px; box-sizing: border-box; border-radius: 34px; display: grid; place-items: center; background: {{b.bg}}; color: {{b.ink}}; border: {{b.border}}; font-size: 15px; font-weight: 800; animation: {{b.anim}}">{{b.t}}</span>
+    </sc-for>
+  </div>
+
+  <div style="padding: 20px 20px 4px; display: grid; gap: 10px; font-size: 17px">
+    <sc-for list="{{batters}}" as="p" hint-placeholder-count="2">
+      <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-weight: 700">{{p.name}}</span><span style="flex: 1; font-size: 14px; color: {{accent}}">{{p.role}}</span><span style="font-size: 22px; font-weight: 800">{{p.runs}}</span><span style="width: 62px; text-align: right; font-size: 14px; color: #B4BAAF">{{p.balls}} {{p.unit}}</span></div>
+    </sc-for>
+    <div style="display: flex; align-items: baseline; gap: 8px; padding-top: 10px; border-top: 1px solid #2B302C"><span style="font-weight: 700">{{bowler.name}}</span><span style="flex: 1; font-size: 14px; color: #B4BAAF">bowling</span><span style="font-size: 22px; font-weight: 800">{{bowler.w}}/{{bowler.r}}</span><span style="width: 62px; text-align: right; font-size: 14px; color: #B4BAAF">{{bowler.o}} overs</span></div>
+  </div>
+
+  <div style="padding: 10px 12px 0"><button onClick="{{openCard}}" style="width: 100%; height: 48px; border: 1px solid #4A514B; border-radius: 24px; background: none; font-size: 15px; font-weight: 700">Full scorecard</button></div>
+
+  <section aria-label="Predict the next over" style="margin: 14px 12px 0; padding: 18px; border-radius: 28px; background: #1D211E">
+    <div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; font-size: 21px; font-weight: 800; line-height: 1.15">{{quickTitle}}</h2><span style="font-size: 14px; color: #B4BAAF">{{locksIn}}</span></div>
+    <sc-if value="{{quickOpen}}" hint-placeholder-val="{{ true }}">
+      <div style="margin-top: 14px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{buckets}}" as="k" hint-placeholder-count="3">
+          <button aria-pressed="{{k.on}}" onClick="{{k.pick}}" style="height: 60px; border: 0; border-radius: 18px; background: {{k.bg}}; color: {{k.ink}}; font-size: 23px; font-weight: 800; font-stretch: 85%">{{k.t}}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{quickSel}}" hint-placeholder-val="{{ false }}">
+        <button onClick="{{lockQuick}}" style="margin-top: 8px; width: 100%; height: 52px; border: 0; border-radius: 18px; background: {{accent}}; color: #0B0D0C; font-size: 17px; font-weight: 800; animation: rise .2s">Lock in {{quickSel}}</button>
+      </sc-if>
+    </sc-if>
+    <sc-if value="{{quickPicked}}" hint-placeholder-val="{{ false }}">
+      <div style="margin-top: 12px; display: flex; align-items: baseline; justify-content: space-between; animation: rise .25s"><span style="font-size: 40px; font-weight: 900; font-stretch: 85%; line-height: 1; color: {{accent}}">{{quickPicked}}</span><span style="font-size: 15px; color: #B4BAAF">Locked in. Good luck.</span></div>
+    </sc-if>
+  </section>
+
+  <section aria-label="Innings summary" style="margin: 12px 12px 0; padding: 20px; border-radius: 28px; background: #F4F6EF; color: #0B0D0C">
+    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 15px"><span style="font-weight: 600">Previous match, innings 2</span><span style="padding: 3px 10px; border-radius: 20px; background: #0B0D0C; color: #F4F6EF; font-size: 13px; font-weight: 700">AI</span></div>
+    <p style="margin: 12px 0 14px; font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; text-wrap: pretty">Chargers were bowled out for 82, 3 runs short of the target.</p>
+    <ul style="margin: 0; padding: 0; list-style: none; font-size: 16px">
+      <li style="padding: 10px 0; border-top: 1.5px solid #0B0D0C">Rishi Narayan top-scored with 34 off 17 balls.</li>
+      <li style="padding: 10px 0; border-top: 1.5px solid #0B0D0C">Tanay Gokhale was the best bowler with 3 wickets for 14.</li>
+      <li style="padding: 10px 0 0; border-top: 1.5px solid #0B0D0C">The biggest over was over 8, worth 16 runs.</li>
+    </ul>
+  </section>
+
+  <h2 style="margin: 34px 20px 10px; font-size: 27px; font-weight: 800; line-height: 1.1">Ball by ball</h2>
+  <div style="padding-bottom: 120px">
+    <sc-for list="{{feed}}" as="f" hint-placeholder-count="8">
+      <sc-if value="{{f.band}}" hint-placeholder-val="{{ false }}">
+        <section aria-label="{{f.title}}" style="position: relative; height: 356px; overflow: clip; background: {{f.bg}}; color: #0B0D0C">
+          <div class="num" aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 22px; text-align: center; font-size: 330px; font-weight: 900; font-stretch: {{f.stretch}}; line-height: .74; letter-spacing: -.05em">{{f.n}}</div>
+          <svg aria-hidden="true" viewBox="0 0 390 356" style="position: absolute; inset: 0"><path class="thr" d="M38 0 C38 70 10 128 96 132 S 300 20 344 96 S 250 262 150 226 S 38 236 38 356" pathLength="1" stroke-dasharray="1" fill="none" stroke="{{line}}" stroke-width="7"></path></svg>
+          <div style="position: absolute; left: 76px; right: 20px; bottom: 18px">
+            <div style="display: flex; justify-content: space-between; font-size: 24px; font-weight: 800; line-height: 1.1"><h3 style="margin: 0; font: inherit">{{f.title}}</h3><span>{{f.score}}</span></div>
+            <p style="margin: 3px 0 0; display: flex; justify-content: space-between; font-size: 16px; font-weight: 500"><span>{{f.sum}}</span><span style="font-weight: 800">{{f.won}}</span></p>
+          </div>
+        </section>
+      </sc-if>
+      <sc-if value="{{f.ball}}" hint-placeholder-val="{{ true }}">
+        <div style="position: relative; min-height: 76px; box-sizing: border-box; padding: 12px 20px 12px 76px">
+          <span aria-hidden="true" style="position: absolute; left: 34.5px; top: 0; bottom: 0; width: 7px; background: {{line}}"></span>
+          <span aria-label="{{f.say}}" style="position: absolute; left: 16px; top: 14px; width: 44px; height: 44px; box-sizing: border-box; border-radius: 44px; display: grid; place-items: center; background: {{f.bg}}; color: {{f.ink}}; border: {{f.border}}; font-size: 18px; font-weight: 900; animation: {{f.anim}}">{{f.t}}</span>
+          <div style="display: flex; gap: 10px; font-size: 14px; color: #B4BAAF"><span style="font-weight: 700; color: #F4F6EF">{{f.at}}</span><span>{{f.who}}</span></div>
+          <p style="margin: 1px 0 0; font-size: 17px; font-weight: {{f.weight}}; line-height: 1.35">{{f.line}}</p>
+        </div>
+      </sc-if>
+    </sc-for>
+  </div>
+</div>
+
+<!-- Predict -->
+<div class="scr" style="position: absolute; inset: 0; overflow-y: auto; box-sizing: border-box; padding: 76px 0 110px; display: {{showPredict}}">
+  <section style="position: relative; height: 494px; margin: 0 12px; border-radius: 28px; overflow: hidden; background: #F4F6EF; color: #0B0D0C">
+    <h2 style="margin: 18px 20px 0; font-size: 24px; font-weight: 800; line-height: 1.1">{{bigTitle}}</h2>
+    <svg aria-hidden="true" viewBox="0 0 366 494" style="position: absolute; inset: 0"><path d="M-10 300 C60 350 90 140 190 160 S 330 310 380 180" fill="none" stroke="{{line}}" stroke-width="7"></path></svg>
+    <div role="group" aria-label="Which over" style="position: relative; margin: 14px 16px 0; display: flex; gap: 8px">
+      <sc-for list="{{openOvers}}" as="v" hint-placeholder-count="3"><button aria-pressed="{{v.on}}" onClick="{{v.go}}" style="flex: 1; height: 44px; border: 2px solid #0B0D0C; border-radius: 22px; background: {{v.bg}}; color: {{v.ink}}; font-size: 16px; font-weight: 700">{{v.t}}</button></sc-for>
+    </div>
+    <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 122px; text-align: center; font-size: 236px; font-weight: 900; font-stretch: {{nextStretch}}; line-height: .74; letter-spacing: -.05em">{{nextOver}}</div>
+    <div style="position: absolute; left: 16px; right: 16px; bottom: 16px">
+      <sc-if value="{{signedOut}}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 0 4px 12px; font-size: 17px; font-weight: 500">Guess the runs in each over and climb the leaderboard.</p>
+        <button onClick="{{openAccount}}" style="width: 100%; height: 56px; border: 0; border-radius: 18px; background: #0B0D0C; color: #F4F6EF; font-size: 17px; font-weight: 800">Sign in to predict</button>
+      </sc-if>
+      <sc-if value="{{canPick}}" hint-placeholder-val="{{ true }}">
+        <p style="margin: 0 4px 10px; font-size: 15px; font-weight: 500">{{locksLong}}</p>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{bucketsBig}}" as="k" hint-placeholder-count="3">
+            <button aria-pressed="{{k.on}}" onClick="{{k.pick}}" style="height: 64px; border: 2px solid #0B0D0C; border-radius: 18px; background: {{k.bg}}; color: {{k.ink}}; font-size: 25px; font-weight: 800; font-stretch: 85%">{{k.t}}</button>
+          </sc-for>
+        </div>
+        <button onClick="{{lock}}" disabled="{{noSel}}" style="margin-top: 8px; width: 100%; height: 54px; border: 0; border-radius: 18px; background: {{lockBg}}; color: {{lockInk}}; font-size: 17px; font-weight: 800">{{lockText}}</button>
+      </sc-if>
+      <sc-if value="{{picked}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 16px 18px; border-radius: 20px; background: #0B0D0C; color: #F4F6EF; display: flex; align-items: center; justify-content: space-between; animation: rise .25s"><span style="font-size: 46px; font-weight: 900; font-stretch: 85%; line-height: 1; color: {{accent}}">{{picked}}</span><span style="max-width: 160px; font-size: 15px; text-align: right">Locked in. We score it when the over ends.</span></div>
+      </sc-if>
+    </div>
+  </section>
+  <p style="margin: 14px 24px 0; font-size: 15px; color: #B4BAAF">Right range: 10 points. One range away: 3.</p>
+  <sc-if value="{{result}}" hint-placeholder-val="{{ false }}"><p style="margin: 8px 24px 0; font-size: 17px; font-weight: 700; color: {{accent}}">{{result}}</p></sc-if>
+  <sc-if value="{{hasMine}}" hint-placeholder-val="{{ true }}">
+    <h2 style="margin: 28px 24px 6px; font-size: 27px; font-weight: 800; line-height: 1.1">Your picks</h2>
+    <ul style="margin: 0 24px; padding: 0; list-style: none"><sc-for list="{{mine}}" as="p" hint-placeholder-count="3"><li style="height: 48px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #2B302C; font-size: 17px"><span style="flex: 1">Over {{p.n}}</span><span style="font-weight: 700">{{p.b}} runs</span><span style="width: 74px; text-align: right; font-weight: 800; color: {{p.ink}}">{{p.pts}}</span></li></sc-for></ul>
+  </sc-if>
+  <div style="margin: 28px 24px 8px; display: flex; align-items: baseline; justify-content: space-between"><h2 style="margin: 0; font-size: 27px; font-weight: 800; line-height: 1.1">Leaderboard</h2><span style="font-size: 14px; color: #B4BAAF">right / points</span></div>
+  <ol style="margin: 0 12px; padding: 0; list-style: none">
+    <sc-for list="{{board}}" as="r" hint-placeholder-count="5">
+      <li style="height: 56px; padding: 0 12px; border-radius: 18px; display: flex; align-items: center; gap: 12px; background: {{r.bg}}; color: {{r.ink}}; font-size: 17px; font-weight: 600"><span style="width: 22px; font-size: 20px; font-weight: 900">{{r.pos}}</span><span style="flex: 1">{{r.name}}</span><span style="font-size: 15px; font-weight: 500">{{r.right}}</span><span style="width: 40px; text-align: right; font-size: 20px; font-weight: 800">{{r.pts}}</span></li>
+    </sc-for>
+  </ol>
+</div>
+
+<!-- Chat -->
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 76px 0 96px; flex-direction: column; display: {{showChat}}">
+  <div class="scr" ref="{{chatRef}}" style="flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 8px"><span style="flex: 1"></span>
+    <sc-for list="{{chat}}" as="m" hint-placeholder-count="5">
+      <div style="max-width: 280px; align-self: {{m.side}}; padding: 10px 15px; border-radius: 20px; background: {{m.bg}}; color: {{m.ink}}; overflow-wrap: anywhere"><span style="display: block; font-size: 14px; font-weight: 700; opacity: .8">{{m.by}}</span>{{m.text}}</div>
+    </sc-for>
+  </div>
+  <sc-if value="{{chatNote}}" hint-placeholder-val="{{ false }}"><p role="alert" style="margin: 8px 16px 0; padding: 10px 14px; border-radius: 16px; background: #FF4D4D; color: #0B0D0C; font-size: 15px; font-weight: 600; animation: rise .2s">{{chatNote}}</p></sc-if>
+  <sc-if value="{{signedIn}}" hint-placeholder-val="{{ true }}">
+  <form onSubmit="{{send}}" style="margin: 10px 12px 0; display: flex; gap: 8px"><label for="kb-chat" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Message</label><input id="kb-chat" autocomplete="off" maxlength="280" placeholder="Say something" value="{{draft}}" onChange="{{typeChat}}" style="flex: 1; min-width: 0; height: 52px; box-sizing: border-box; padding: 0 18px; border: 1px solid #4A514B; border-radius: 26px; background: #171A18"><button type="submit" style="height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: {{accent}}; color: #0B0D0C; font-weight: 800">Send</button></form>
+  </sc-if>
+  <sc-if value="{{signedOut}}" hint-placeholder-val="{{ false }}"><div style="padding: 10px 12px 0"><button onClick="{{openAccount}}" style="width: 100%; height: 56px; border: 0; border-radius: 28px; background: #F4F6EF; color: #0B0D0C; font-size: 17px; font-weight: 800">Sign in to join the chat</button></div></sc-if>
+</div>
+
+<!-- Ask -->
+<div style="position: absolute; inset: 0; box-sizing: border-box; padding: 76px 0 96px; flex-direction: column; display: {{showAsk}}">
+  <div class="scr" role="log" aria-live="polite" style="flex: 1; min-height: 0; overflow-y: auto; padding: 12px 20px">
+    <p style="margin: 0; font-size: 17px; color: #B4BAAF">{{askQ}}</p>
+    <div aria-hidden="true" style="margin: 22px 0 24px -6px; font-size: {{askBigSize}}; font-weight: 900; font-stretch: 84%; line-height: .74; letter-spacing: -.05em; color: {{accent}}">{{askBig}}</div>
+    <p style="margin: 0; font-size: 28px; font-weight: 800; font-stretch: 92%; line-height: 1.12; letter-spacing: -.01em; text-wrap: balance">{{askA}}</p>
+    <div style="margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px"><span style="font-size: 15px; color: #B4BAAF">{{askSrc}}</span><button aria-pressed="{{aloudOn}}" onClick="{{toggleAloud}}" style="flex: none; height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: {{aloudBg}}; color: {{aloudInk}}; font-size: 14px; font-weight: 700">{{aloudText}}</button></div>
+    <sc-for list="{{earlier}}" as="h" hint-placeholder-count="0"><div style="margin-top: 16px; padding-top: 14px; border-top: 1px solid #2B302C"><p style="margin: 0; font-size: 15px; color: #B4BAAF">{{h.q}}</p><p style="margin: 2px 0 0; font-size: 17px; font-weight: 600">{{h.text}}</p></div></sc-for>
+  </div>
+  <div class="scr" role="group" aria-label="Suggested questions" style="flex: none; padding: 8px 12px 0; display: flex; gap: 8px; overflow-x: auto">
+    <sc-for list="{{asks}}" as="a" hint-placeholder-count="4"><button onClick="{{a.go}}" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #4A514B; border-radius: 22px; background: none; font-size: 15px; font-weight: 600; white-space: nowrap">{{a.t}}</button></sc-for>
+  </div>
+  <form onSubmit="{{ask}}" style="margin: 10px 12px 0; display: flex; gap: 8px"><label for="kb-ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Your question</label><input id="kb-ask" autocomplete="off" placeholder="{{askHint}}" value="{{question}}" onChange="{{typeAsk}}" style="flex: 1; min-width: 0; height: 52px; box-sizing: border-box; padding: 0 18px; border: 1px solid #4A514B; border-radius: 26px; background: #171A18">
+    <button type="button" aria-label="Speak your question" aria-pressed="{{micOn}}" onClick="{{mic}}" style="width: 52px; height: 52px; flex: none; border: 0; border-radius: 26px; background: {{micBg}}; color: {{micInk}}; display: grid; place-items: center"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+    <button type="submit" style="height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: {{accent}}; color: #0B0D0C; font-weight: 800">Ask</button></form>
+</div>
+
+<!-- Pinned score, once the big one has scrolled away -->
+<button onClick="{{toTop}}" tabindex="{{pinTab}}" aria-label="Back to the full score" style="position: absolute; left: 12px; right: 12px; top: 10px; height: 56px; box-sizing: border-box; padding: 0 16px; border: 0; border-radius: 20px; background: {{pinBg}}; color: #0B0D0C; display: flex; align-items: center; gap: 12px; transform: {{pinMove}}; transition: transform .32s cubic-bezier(.2,.8,.2,1), background .25s">
+  <span style="font-size: 32px; font-weight: 900; font-stretch: 82%; letter-spacing: -.02em">{{runs}}/{{wkts}}</span><span style="font-size: 15px; font-weight: 600">{{overs}}</span>
+  <span style="flex: 1; display: flex; justify-content: flex-end; gap: 4px"><sc-for list="{{thisOver}}" as="b" hint-placeholder-count="4"><span style="min-width: 25px; height: 25px; border-radius: 25px; display: grid; place-items: center; background: {{b.mini}}; color: {{b.miniInk}}; font-size: 13px; font-weight: 800">{{b.t}}</span></sc-for></span>
+</button>
+<sc-if value="{{waiting}}" hint-placeholder-val="{{ false }}"><button onClick="{{toTop}}" style="position: absolute; left: 50%; bottom: 92px; margin-left: -70px; width: 140px; height: 44px; border: 0; border-radius: 22px; background: #F4F6EF; color: #0B0D0C; font-size: 15px; font-weight: 800; animation: rise .2s">{{waiting}}</button></sc-if>
+
+<!-- Tabs -->
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 104px; background: linear-gradient(transparent, #0B0D0C 62%); pointer-events: none"></div>
+<nav aria-label="Match" style="position: absolute; left: 12px; right: 12px; bottom: 14px; height: 60px; box-sizing: border-box; padding: 5px; border-radius: 30px; background: #262B27; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))">
+  <span aria-hidden="true" style="position: absolute; left: 5px; top: 5px; width: 89px; height: 50px; border-radius: 25px; background: {{accent}}; transform: {{pill}}; transition: transform .34s cubic-bezier(.3,1.25,.5,1)"></span>
+  <sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button aria-current="{{t.cur}}" onClick="{{t.go}}" style="position: relative; border: 0; border-radius: 25px; background: none; color: {{t.ink}}; font-size: 16px; font-weight: 700; transition: color .2s">{{t.t}}</button></sc-for>
+</nav>
+
+<!-- Bottom sheet: account and scorecard -->
+<sc-if value="{{sheet}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0">
+  <button aria-label="Close" onClick="{{closeSheet}}" style="position: absolute; inset: 0; width: 100%; border: 0; background: rgba(11,13,12,.72)"></button>
+  <div role="dialog" aria-modal="true" aria-label="{{sheetTitle}}" class="scr" style="position: absolute; left: 0; right: 0; bottom: 0; max-height: 720px; box-sizing: border-box; overflow-y: auto; padding: 22px 20px 28px; border-radius: 32px 32px 0 0; background: #F4F6EF; color: #0B0D0C; animation: sheet .34s cubic-bezier(.2,.9,.25,1)">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px"><h2 style="margin: 0; font-size: 32px; font-weight: 900; font-stretch: 90%; line-height: 1.05">{{sheetTitle}}</h2><button onClick="{{closeSheet}}" style="flex: none; height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: #DCE0D5; font-size: 15px; font-weight: 700">Close</button></div>
+    <sc-if value="{{sheetCard}}" hint-placeholder-val="{{ false }}">
+      <table style="width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 16px"><thead><tr style="font-size: 14px; text-align: right"><th scope="col" style="padding: 6px 0; text-align: left">Batter</th><th scope="col" style="width: 40px">Runs</th><th scope="col" style="width: 44px">Balls</th><th scope="col" style="width: 34px">4s</th><th scope="col" style="width: 34px">6s</th></tr></thead><tbody>
+        <sc-for list="{{cardBat}}" as="p" hint-placeholder-count="4"><tr style="border-top: 1px solid #C3C8BB; text-align: right"><th scope="row" style="padding: 9px 0; text-align: left; font-weight: 700">{{p.name}}<span style="display: block; font-size: 14px; font-weight: 400">{{p.how}}</span></th><td style="font-size: 20px; font-weight: 800">{{p.runs}}</td><td>{{p.balls}}</td><td>{{p.fours}}</td><td>{{p.sixes}}</td></tr></sc-for></tbody></table>
+      <table style="width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 16px"><thead><tr style="font-size: 14px; text-align: right"><th scope="col" style="padding: 6px 0; text-align: left">Bowler</th><th scope="col" style="width: 50px">Overs</th><th scope="col" style="width: 48px">Runs</th><th scope="col" style="width: 64px">Wickets</th></tr></thead><tbody>
+        <sc-for list="{{cardBowl}}" as="p" hint-placeholder-count="4"><tr style="border-top: 1px solid #C3C8BB; text-align: right"><th scope="row" style="padding: 9px 0; text-align: left; font-weight: 700">{{p.name}}</th><td>{{p.o}}</td><td>{{p.r}}</td><td style="font-size: 20px; font-weight: 800">{{p.w}}</td></tr></sc-for></tbody></table>
+    </sc-if>
+    <sc-if value="{{sheetUser}}" hint-placeholder-val="{{ false }}"><p style="margin: 12px 0 18px; font-size: 17px">Signed in as Asha.</p><button onClick="{{signOut}}" style="width: 100%; height: 56px; border: 0; border-radius: 18px; background: #0B0D0C; color: #F4F6EF; font-size: 17px; font-weight: 800">Sign out</button></sc-if>
+  </div>
+</div>
+</sc-if>
+
+<!-- Sign in and create account -->
+<sc-if value="{{auth}}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-modal="true" aria-label="{{sheetTitle}}" style="position: absolute; inset: 0; overflow: hidden; background: {{authBg}}; color: #0B0D0C; transition: background .3s; animation: sheet .4s cubic-bezier(.2,.9,.25,1)">
+  <div style="position: absolute; left: 0; top: 0; width: 390px; height: 380px; transform-origin: 50% 0; transform: {{artMove}}; transition: transform .35s cubic-bezier(.2,.9,.25,1)">
+    <sc-if value="{{returning}}" hint-placeholder-val="{{ true }}"><div style="animation: slam .42s cubic-bezier(.2,1.3,.4,1)"><svg aria-hidden="true" viewBox="0 0 390 380" style="position: absolute; left: 0; top: 0; width: 390px; height: 380px; overflow: visible"><text x="-6" y="176" textLength="402" lengthAdjust="spacingAndGlyphs" style="font-family: Archivo; font-weight: 900; font-size: 232px; font-stretch: 75%" fill="#0B0D0C">KRIK</text><text x="-6" y="350" textLength="402" lengthAdjust="spacingAndGlyphs" style="font-family: Archivo; font-weight: 900; font-size: 232px; font-stretch: 75%" fill="#0B0D0C">BUZZ</text><g style="animation: bob 2.6s ease-in-out infinite"><rect x="327" y="115.0" width="22" height="170" rx="9" transform="rotate(54 338 200)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="287" y="61.0" width="22" height="170" rx="9" transform="rotate(30 298 146)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="227" y="39.0" width="22" height="170" rx="9" transform="rotate(6 238 124)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="327" y="115.0" width="22" height="170" rx="9" transform="rotate(54 338 200)" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="327" y="149.0" width="22" height="22" transform="rotate(54 338 200)" fill="#C8F135" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="287" y="61.0" width="22" height="170" rx="9" transform="rotate(30 298 146)" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="287" y="95.0" width="22" height="22" transform="rotate(30 298 146)" fill="#C8F135" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="227" y="39.0" width="22" height="170" rx="9" transform="rotate(6 238 124)" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="227" y="73.0" width="22" height="22" transform="rotate(6 238 124)" fill="#C8F135" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="328" y="53" width="48" height="14" rx="7" transform="rotate(-32 352 60)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="156" y="33" width="48" height="14" rx="7" transform="rotate(20 180 40)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="328" y="53" width="48" height="14" rx="7" transform="rotate(-32 352 60)" fill="#FFC247" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="156" y="33" width="48" height="14" rx="7" transform="rotate(20 180 40)" fill="#FFC247" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M44 68 L51 85 L68 87 L54 98 L58 116 L44 104 L30 116 L34 98 L20 87 L37 85Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"></path><path d="M44 68 L51 85 L68 87 L54 98 L58 116 L44 104 L30 116 L34 98 L20 87 L37 85Z" fill="#C8F135" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path><path d="M96 232 Q52 214 48 172" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><path d="M226 236 Q262 262 288 262" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><path d="M126 288 Q112 318 92 326" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><path d="M188 290 Q206 318 232 318" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><path d="M88 318 q4 22 -2 26 h-44 q-6 -18 16 -22 l12 -10Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><path d="M232 308 q-4 22 2 26 h44 q6 -18 -16 -22 l-12 -10Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="48" cy="160" r="19" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="300" cy="258" r="19" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="160" cy="216" r="80" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="28" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M96 232 Q52 214 48 172" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><path d="M226 236 Q262 262 288 262" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><path d="M126 288 Q112 318 92 326" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><path d="M188 290 Q206 318 232 318" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><path d="M88 318 q4 22 -2 26 h-44 q-6 -18 16 -22 l12 -10Z" fill="#C8F135" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><path d="M232 308 q-4 22 2 26 h44 q6 -18 -16 -22 l-12 -10Z" fill="#C8F135" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="48" cy="160" r="19" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M41 154 v13 M51 152 v14" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="300" cy="258" r="19" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M293 252 v13 M303 250 v14" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="160" cy="216" r="80" fill="#FF4D4D" stroke="#0B0D0C" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M90 184 Q160 124 230 184" fill="none" stroke="#F4F6EF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><path d="M98 168 Q160 112 222 168" fill="none" stroke="#F4F6EF" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><path d="M106 175 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M123 158 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M140 147 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M157 144 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M174 147 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M191 158 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><path d="M208 175 l6 15" fill="none" stroke="#F4F6EF" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><ellipse cx="135" cy="208" rx="21" ry="27" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></ellipse><ellipse cx="185" cy="208" rx="21" ry="27" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></ellipse><circle cx="141" cy="212" r="10" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="191" cy="212" r="10" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="144" cy="208" r="3.5" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="194" cy="208" r="3.5" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M118 244 Q160 258 202 242 Q190 282 158 282 Q128 282 118 244Z" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path><path d="M125 249 Q160 260 195 247 L190 260 Q160 270 131 261Z" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></path></g></svg></div></sc-if>
+    <sc-if value="{{joining}}" hint-placeholder-val="{{ false }}"><div style="animation: slam .42s cubic-bezier(.2,1.3,.4,1)"><svg aria-hidden="true" viewBox="0 0 390 380" style="position: absolute; left: 0; top: 0; width: 390px; height: 380px; overflow: visible"><text x="-6" y="176" textLength="402" lengthAdjust="spacingAndGlyphs" style="font-family: Archivo; font-weight: 900; font-size: 232px; font-stretch: 75%" fill="#0B0D0C">KRIK</text><text x="-6" y="350" textLength="402" lengthAdjust="spacingAndGlyphs" style="font-family: Archivo; font-weight: 900; font-size: 232px; font-stretch: 75%" fill="#0B0D0C">BUZZ</text><g style="animation: bob 2.6s ease-in-out infinite"><path d="M66 52 L73 70 L92 73 L76 84 L82 104 L66 91 L50 104 L56 84 L40 73 L59 70Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"></path><path d="M66 52 L73 70 L92 73 L76 84 L82 104 L66 91 L50 104 L56 84 L40 73 L59 70Z" fill="#FF4D4D" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path><rect x="262" y="18" width="50" height="168" rx="16" transform="rotate(24 287 190)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="279" y="182" width="16" height="66" rx="7" transform="rotate(24 287 190)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M104 238 Q60 256 66 296" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><path d="M240 236 Q276 250 266 232" fill="none" stroke="#F4F6EF" stroke-width="34" stroke-linejoin="round" stroke-linecap="round"></path><rect x="121" y="286" width="38" height="58" rx="12" transform="rotate(6 140 286)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><rect x="189" y="286" width="38" height="58" rx="12" transform="rotate(-6 208 286)" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M124 336 q4 22 -2 26 h-44 q-6 -18 16 -22 l12 -10Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><path d="M222 336 q-4 22 2 26 h44 q6 -18 -16 -22 l-12 -10Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="66" cy="300" r="19" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="174" cy="212" r="80" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="28" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M84 196 Q82 108 174 106 Q266 108 264 196 Q174 160 84 196Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><path d="M82 196 Q174 156 266 196 L278 186 Q174 138 70 186Z" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="264" cy="240" r="19" fill="#F4F6EF" stroke="#F4F6EF" stroke-width="27" stroke-linejoin="round" stroke-linecap="round"></circle><rect x="262" y="18" width="50" height="168" rx="16" transform="rotate(24 287 190)" fill="#FFC247" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M287 40 V160" transform="rotate(24 287 190)" fill="none" stroke="#0B0D0C" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"></path><rect x="279" y="182" width="16" height="66" rx="7" transform="rotate(24 287 190)" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M104 238 Q60 256 66 296" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><path d="M240 236 Q276 250 266 232" fill="none" stroke="#0B0D0C" stroke-width="14" stroke-linejoin="round" stroke-linecap="round"></path><rect x="121" y="286" width="38" height="58" rx="12" transform="rotate(6 140 286)" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M123 306 h34 M123 324 h34" transform="rotate(6 140 286)" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><rect x="189" y="286" width="38" height="58" rx="12" transform="rotate(-6 208 286)" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></rect><path d="M191 306 h34 M191 324 h34" transform="rotate(-6 208 286)" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><path d="M124 336 q4 22 -2 26 h-44 q-6 -18 16 -22 l12 -10Z" fill="#C8F135" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><path d="M222 336 q-4 22 2 26 h44 q6 -18 -16 -22 l-12 -10Z" fill="#C8F135" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="66" cy="300" r="19" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M59 294 v13 M69 292 v14" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="174" cy="212" r="80" fill="#FF4D4D" stroke="#0B0D0C" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"></circle><ellipse cx="149" cy="204" rx="21" ry="27" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></ellipse><ellipse cx="199" cy="204" rx="21" ry="27" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></ellipse><circle cx="157" cy="202" r="10" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="207" cy="202" r="10" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="160" cy="198" r="3.5" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="210" cy="198" r="3.5" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M132 240 Q174 254 216 238 Q204 278 172 278 Q142 278 132 240Z" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path><path d="M139 245 Q174 256 209 243 L204 256 Q174 266 145 257Z" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></path><path d="M84 196 Q82 108 174 106 Q266 108 264 196 Q174 160 84 196Z" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><path d="M82 196 Q174 156 266 196 L278 186 Q174 138 70 186Z" fill="#0B0D0C" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><path d="M128 136 Q174 114 220 136" fill="none" stroke="#C8F135" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="174" cy="146" r="9" fill="#C8F135" stroke="#0B0D0C" stroke-width="0" stroke-linejoin="round" stroke-linecap="round"></circle><circle cx="264" cy="240" r="19" fill="#F4F6EF" stroke="#0B0D0C" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></circle><path d="M257 234 v13 M267 232 v14" fill="none" stroke="#0B0D0C" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"></path></g></svg></div></sc-if>
+  </div>
+  <button onClick="{{closeSheet}}" style="position: absolute; left: 14px; top: 14px; height: 44px; padding: 0 18px; border: 3px solid #0B0D0C; border-radius: 22px; background: #F4F6EF; font-size: 15px; font-weight: 800">Close</button>
+  <form onSubmit="{{signIn}}" style="position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 20px 24px; border-top: 5px solid #0B0D0C; border-radius: 34px 34px 0 0; background: #F4F6EF; display: grid; gap: 12px">
+    <div role="group" aria-label="Sign in or create an account" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 28px; background: #0B0D0C"><sc-for list="{{modes}}" as="d" hint-placeholder-count="2"><button type="button" aria-pressed="{{d.on}}" onClick="{{d.go}}" style="height: 46px; border: 0; border-radius: 23px; background: {{d.bg}}; color: {{d.ink}}; font-size: 16px; font-weight: 800; transition: background .25s, color .25s">{{d.t}}</button></sc-for></div>
+    <sc-if value="{{joining}}" hint-placeholder-val="{{ false }}"><label style="display: grid; gap: 4px; font-size: 16px; font-weight: 700">Name<input autocomplete="off" placeholder="What fans will see" style="width: 100%; height: 52px; box-sizing: border-box; padding: 0 16px; border: 3px solid #0B0D0C; border-radius: 16px; background: #fff; font-weight: 500"></label></sc-if>
+    <label style="display: grid; gap: 4px; font-size: 16px; font-weight: 700">Email<input type="email" autocomplete="off" placeholder="you@example.com" style="width: 100%; height: 52px; box-sizing: border-box; padding: 0 16px; border: 3px solid #0B0D0C; border-radius: 16px; background: #fff; font-weight: 500"></label>
+    <label style="display: grid; gap: 4px; font-size: 16px; font-weight: 700">Password<input disabled="{{yes}}" placeholder="{{passHint}}" style="width: 100%; height: 52px; box-sizing: border-box; padding: 0 16px; border: 3px solid #0B0D0C; border-radius: 16px; background: #fff; font-weight: 500"></label>
+    <button type="submit" style="height: 58px; margin-top: 2px; border: 0; border-radius: 20px; background: #0B0D0C; color: {{authBg}}; font-size: 19px; font-weight: 900">{{authGo}}</button>
+  </form>
+</div>
+</sc-if>
+
+<!-- Opening: shrinks into the score card -->
+<sc-if value="{{opening}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; background: {{accent}}; color: #0B0D0C; clip-path: {{openClip}}; transition: clip-path .62s cubic-bezier(.7,0,.15,1)">
+  <div style="position: absolute; inset: 0; opacity: {{openFade}}; transform: {{openMove}}; transition: opacity .3s, transform .62s cubic-bezier(.7,0,.15,1)">
+    <div style="position: absolute; left: 20px; right: 20px; top: 20px; display: flex; justify-content: space-between; font-size: 20px; font-weight: 800; font-stretch: 110%"><span>Krikbuzz</span><span>Live</span></div>
+    <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 78px; text-align: center; font-size: {{openSize}}; font-weight: 900; font-stretch: 70%; line-height: .74; letter-spacing: -.05em">{{runs}}</div>
+    <div aria-hidden="true" style="position: absolute; right: 18px; top: 408px; font-size: {{openWkt}}; font-weight: 900; font-stretch: 70%; line-height: .74; letter-spacing: -.05em">{{wkts}}</div>
+    <svg aria-hidden="true" viewBox="0 0 390 844" style="position: absolute; inset: 0"><path d="M-10 470 C50 500 130 470 116 380 S 30 130 190 116 S 372 300 262 392 S 180 520 236 600 S 330 700 400 590" pathLength="1" stroke-dasharray="1" fill="none" stroke="{{line}}" stroke-width="9" style="animation: draw 1.5s cubic-bezier(.4,0,.2,1)"></path></svg>
+    <h1 style="position: absolute; left: 20px; top: 566px; width: 170px; margin: 0; font-size: 28px; font-weight: 800; line-height: 1.08">Mavericks v Chargers<span style="display: block; font-weight: 500">{{overs}} overs</span></h1>
+    <div style="position: absolute; left: 20px; right: 20px; bottom: 24px">
+      <div style="display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 16px; font-weight: 600"><span>{{catchText}}</span><span>{{caught}} of {{total}}</span></div>
+      <button onClick="{{enter}}" style="position: relative; overflow: hidden; width: 100%; height: 60px; border: 0; border-radius: 30px; background: #0B0D0C; color: #F4F6EF; font-size: 18px; font-weight: 800">Go to the match</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C8F135","options":["#C8F135","#FFD21F","#6FE3FF"]},"line":{"editor":"color","default":"#FF4D4D","options":["#FF4D4D","#FF7A1A","#2B5BFF"]},"scene":{"editor":null,"default":"play"},"$preview":{"width":390,"height":844}}'>
+const TEAMS = {
+  a: { name: 'Mumbai Mavericks', bat: ['Aarav Sharma','Rohan Iyer','Kabir Malhotra','Dev Patil','Arjun Nair','Vihaan Kulkarni','Ishaan Rao','Yash Deshmukh','Neel Joshi','Samar Bhatt','Tanay Gokhale'] },
+  b: { name: 'Chennai Chargers', bat: ['Karthik Raman','Suresh Venkat','Dhruv Menon','Pranav Subbu','Aditya Krishnan','Rishi Narayan','Harsh Balaji','Mohan Iyengar','Siddharth Pillai','Varun Shekar','Nikhil Anand'] }
+};
+const OVERS = 10, TARGET = 86;
+const START = '1 . 4 . 1 . . 4 4 1 wd . 1 1 1 W . 2 1 6 . 1 4 1 2 1 . . 1 4 1 1 4 W 3'.split(' ');
+const NEXT = '6 W 1 . 4 1 2 . 1 6 1 . wd 1 4 . 2 1 1 4 . 6 1 1 W 1 .'.split(' ');
+const PICKS = { 1: '6-10', 3: '11+', 5: '11+' };
+const last = n => n.split(' ')[1];
+const bucketOf = r => r <= 5 ? '0-5' : r <= 10 ? '6-10' : '11+';
+const KEYS = ['0-5','6-10','11+'];
+
+function innings(tokens, side) {
+  const BAT = TEAMS[side].bat, BOWL = TEAMS[side === 'a' ? 'b' : 'a'].bat.slice(6);
+  let runs = 0, wkts = 0, legal = 0, on = 0, off = 1, next = 2;
+  const bat = BAT.map(name => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0, how: 'not out' })), bowl = BOWL.map(name => ({ name, r: 0, w: 0, b: 0 })), balls = [], overs = [];
+  tokens.forEach((t, seq) => {
+    const o = Math.floor(legal / 6), w = bowl[o % 5], s = bat[on], wide = t === 'wd', out = t === 'W', r = wide ? 1 : +t || 0;
+    overs[o] = overs[o] || { o, runs: 0, wkts: 0 };
+    runs += r; w.r += r; overs[o].runs += r;
+    if (!wide) { legal++; w.b++; s.runs += r; s.balls++; if (r === 4) s.fours++; if (r === 6) s.sixes++; }
+    if (out) { s.how = 'bowled'; wkts++; w.w++; overs[o].wkts++; }
+    const n = last(s.name);
+    const line = out ? `Out. ${n} goes for ${s.runs} off ${s.balls}.` : wide ? 'Wide. One extra, and the ball is bowled again.' : r === 6 ? `Six. ${n} moves to ${s.runs} off ${s.balls}.` : r === 4 ? `Four. ${n} is on ${s.runs}.` : r === 0 ? [`No run. ${n} stays on ${s.runs}.`, `Dot ball from ${last(w.name)}.`][seq % 2] : r === 1 ? `Single. ${n} is on ${s.runs}.` : `${r === 2 ? 'Two' : 'Three'} runs. ${n} is on ${s.runs}.`;
+    balls.push({ t, r, o, out, wide, seq, line, batter: s, score: `${runs}/${wkts}`, at: `${o}.${wide ? (legal % 6) + 1 : ((legal - 1) % 6) + 1}`, who: `${last(w.name)} to ${n}` });
+    overs[o].score = `${runs}/${wkts}`;
+    if (out) on = next++;
+    else if (!wide && r % 2) [on, off] = [off, on];
+    if (!wide && legal % 6 === 0) { overs[o].done = true; [on, off] = [off, on]; }
+  });
+  return { runs, wkts, legal, balls, overs, bat, bowl, on, off };
+}
+
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const sc = p.scene ?? 'play';
+    this.scene = sc; this.side = sc === 'chase' ? 'b' : 'a'; this.live = sc === 'play'; this.timers = [];
+    this.liveRef = el => { this.liveEl = el; }; this.chatRef = el => { this.chatEl = el; };
+    const extra = sc === 'wicket' ? NEXT.slice(0, 2) : sc === 'scroll' ? NEXT.slice(0, 5) : [];
+    this.state = { tokens: START.concat(extra), phase: sc === 'play' || sc === 'opening' ? 'open' : 'in', caught: START.length, tab: sc === 'predict' || sc === 'signedout' || (sc === 'signin' || sc === 'signup') ? 1 : sc === 'ask' || sc === 'voice' ? 3 : 0, ov: null, ready: true, user: sc !== 'signedout' && sc !== 'signin' && sc !== 'signup', sheet: (sc === 'signin' || sc === 'signup') ? 'account' : sc === 'card' ? 'card' : null, join: sc === 'signup', aloud: sc === 'voice', listening: sc === 'voice', hist: [], scrolled: sc === 'scroll' || sc === 'summary', frozen: null, sel: sc === 'predict' ? { o: 6, t: '6-10' } : null, picks: { ...PICKS }, moment: sc === 'wicket' ? 'W' : null, note: null, draft: '', question: '', n: 0,
+      chat: [['Meera','Iyer is seeing it like a football today'],['Farhan','That wicket hurts. Who is in next?'],['Tara','Calling 11+ for this over'],['Joel','Chargers need Iyengar back on']] };
+    this.state.hist = [this.reply('Who is the top scorer?')];
+  }
+  still() { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; }
+  later(f, ms) { this.timers.push(setTimeout(f, ms)); }
+  componentDidMount() {
+    if (this.scene === 'scroll' || this.scene === 'summary') { const go = () => { if (this.liveEl) this.liveEl.scrollTop = this.scene === 'scroll' ? 1140 : 520; }; go(); this.later(go, 300); this.later(go, 1200); }
+    if (!this.live) return;
+    this.open();
+    this.clock = setInterval(() => this.bowl(), 3000);
+  }
+  componentWillUnmount() { clearInterval(this.clock); clearInterval(this.count); this.timers.forEach(clearTimeout); }
+  open() {
+    clearInterval(this.count); clearTimeout(this.auto);
+    if (this.liveEl) this.liveEl.scrollTop = 0;
+    const total = this.state.tokens.length;
+    this.setState({ phase: 'open', tab: 0, scrolled: false, frozen: null, caught: this.still() ? total : 0 });
+    if (!this.still()) this.count = setInterval(() => this.setState(s => { if (s.caught >= s.tokens.length) { clearInterval(this.count); return null; } return { caught: Math.min(s.tokens.length, s.caught + 2) }; }), 40);
+    this.auto = setTimeout(() => this.enter(), 3400); this.timers.push(this.auto);
+  }
+  enter() {
+    clearTimeout(this.auto);
+    if (!this.live || this.state.phase !== 'open') return;
+    this.setState({ phase: 'closing' });
+    this.later(() => this.setState({ phase: 'in' }), this.still() ? 0 : 640);
+  }
+  bowl() {
+    if (this.state.phase !== 'in') return;
+    const i = this.state.tokens.length - START.length, m = innings(this.state.tokens, this.side);
+    if (m.legal >= OVERS * 6 || i >= NEXT.length) { this.setState({ tokens: START.slice(), picks: { ...PICKS }, sel: null, ov: null, frozen: null }); return; }
+    const t = NEXT[i], big = t === '6' || t === 'W';
+    this.setState(s => { const tokens = s.tokens.concat(t), was = Math.floor(m.legal / 6), start = m.legal % 6 === 0; return { tokens, n: s.n + 1, moment: big ? t : null, ready: false, sel: start && s.sel && s.sel.o === was ? null : s.sel }; });
+    this.later(() => this.setState({ ready: true }), 900);
+    if (big) this.later(() => this.setState({ moment: null }), 1700);
+  }
+  onScroll(e) {
+    const y = e.target.scrollTop, scrolled = y > 250, deep = y > 760, s = this.state;
+    if (scrolled !== s.scrolled) this.setState({ scrolled });
+    if (deep && s.frozen === null) this.setState({ frozen: s.tokens.length });
+    if (!deep && s.frozen !== null) this.setState({ frozen: null });
+  }
+  toTop() { this.setState({ tab: 0 }); this.later(() => this.liveEl && this.liveEl.scrollTo({ top: 0, behavior: this.still() ? 'auto' : 'smooth' }), 20); }
+  send(e) {
+    e.preventDefault();
+    const text = this.state.draft.trim(), now = Date.now(); if (!text) return;
+    this.sent = (this.sent || []).filter(x => now - x < 10000);
+    if (this.sent.length >= 5) return this.setState({ note: `Slow down a little. You can send again in ${Math.ceil((10000 - (now - this.sent[0])) / 1000)} seconds.` });
+    if (/\b(idiot|stupid|loser|moron)s?\b/i.test(text)) return this.setState({ note: 'Not sent. That reads as abuse. Edit it and try again.' });
+    this.sent.push(now);
+    this.setState(s => ({ chat: s.chat.concat([['You', text]]), draft: '', note: null }));
+    this.later(() => { if (this.chatEl) this.chatEl.scrollTop = 1e6; }, 30);
+  }
+  // Same idea as the server: common questions are answered by code, everything else is refused.
+  reply(q) {
+    const m = innings(this.state.tokens, this.side), x = q.toLowerCase(), lb = m.balls[m.balls.length - 1];
+    const top = m.bat.slice().sort((a, b) => b.runs - a.runs)[0], best = m.bowl.slice().sort((a, b) => b.w - a.w || a.r - b.r)[0];
+    let text = null;
+    if (/top|most runs|highest/.test(x)) text = `${top.name}, with ${top.runs} off ${top.balls} balls.`;
+    else if (/bowler|wickets/.test(x)) text = `${best.name}, with ${best.w}/${best.r}.`;
+    else if (/last ball/.test(x)) text = lb.line;
+    else if (/run rate/.test(x)) text = `${(m.runs * 6 / m.legal).toFixed(2)} runs an over.`;
+    else if (/score/.test(x) && !/final|will/.test(x)) text = `${TEAMS[this.side].name} are ${m.runs}/${m.wkts}.`;
+    const num = text && !/last ball/.test(x) && text.match(/\d+(?:[./]\d+)?/);
+    return { q, big: num ? num[0] : '', text: text || 'I can only answer from this match’s data.', src: text ? 'From the match data' : 'Not in the match data' };
+  }
+  askNow(q) { this.setState(s => ({ hist: [this.reply(q)].concat(s.hist).slice(0, 6), question: '' })); }
+  listen() {
+    if (!this.live) return;
+    if (this.state.listening) return this.setState({ listening: false });
+    this.setState({ listening: true, aloud: true, question: '' });
+    this.later(() => this.state.listening && this.setState({ question: 'Who is the best' }), 900);
+    this.later(() => { if (this.state.listening) { this.setState({ listening: false }); this.askNow('Who is the best bowler?'); } }, 1900);
+  }
+  renderVals() {
+    const s = this.state, m = innings(s.tokens, this.side), accent = this.props.accent ?? '#C8F135', line = this.props.line ?? '#FF4D4D', ink = '#0B0D0C', chalk = '#F4F6EF';
+    const flip = s.n % 2 ? 'B' : 'A', fresh = s.n > 0, startOver = m.legal % 6 === 0, cur = m.balls[m.balls.length - 1].o, nx = startOver ? m.legal / 6 : cur + 1;
+    const open = [nx, nx + 1, nx + 2].filter(o => o < OVERS), tv = open.includes(s.ov) ? s.ov : nx, none = !open.length, sq = s.sel && s.sel.o === nx ? s.sel.t : '', sb = s.sel && s.sel.o === tv ? s.sel.t : '';
+    const look = b => b.out ? { bg: '#FF4D4D', ink, border: '0' } : b.r >= 4 ? { bg: accent, ink, border: '0' } : { bg: '#262B27', ink: chalk, border: '0' };
+    const say = b => b.out ? 'Wicket' : b.wide ? 'Wide' : b.r === 0 ? 'No run' : b.r === 1 ? '1 run' : `${b.r} runs`;
+    const show = b => b.t === '.' ? '0' : b.t;
+    const thisOver = m.balls.filter(b => b.o === cur).map((b, i, a) => ({ t: show(b), say: say(b), ...look(b), mini: b.out && s.moment !== 'W' ? '#FF4D4D' : ink, miniInk: b.out ? (s.moment === 'W' ? '#FF4D4D' : ink) : b.r >= 4 ? accent : chalk, anim: fresh && i === a.length - 1 ? `pop${flip} .35s cubic-bezier(.2,1.5,.4,1)` : 'none' }));
+    const view = s.frozen === null ? m : innings(s.tokens.slice(0, s.frozen), this.side), feed = [];
+    for (let o = view.overs.length - 1; o >= 0; o--) {
+      const v = view.overs[o], p = s.picks[o], b = bucketOf(v.runs);
+      if (v.done) feed.push({ band: true, ball: false, n: o + 1, title: `Over ${o + 1}`, stretch: o + 1 > 9 ? '76%' : '122%', bg: p && p === b ? accent : chalk, score: v.score, sum: `${v.runs} runs${v.wkts ? `, ${v.wkts} wicket${v.wkts > 1 ? 's' : ''}` : ''}`, won: p && p === b ? '+10 points' : '' });
+      view.balls.filter(x => x.o === o).reverse().forEach(x => feed.push({ band: false, ball: true, t: show(x), say: say(x), ...look(x), at: x.at, who: x.who, line: x === m.balls[m.balls.length - 1] && !s.ready ? 'Commentary on its way…' : x.line, weight: x.out || x.r >= 4 ? 700 : 400, anim: fresh && !feed.length && s.frozen === null ? `pop${flip} .35s` : 'none' }));
+    }
+    const choose = (o, t) => () => s.user ? this.setState({ sel: { o, t } }) : this.setState({ sheet: 'account' });
+    let pts = 33, result = null, right = 2, tried = 4; const mine = [];
+    m.overs.forEach(v => { const p = s.picks[v.o]; if (!v.done || !p) return; const d = Math.abs(KEYS.indexOf(p) - KEYS.indexOf(bucketOf(v.runs))), g = d === 0 ? 10 : d === 1 ? 3 : 0; pts += g; tried++; if (g === 10) right++; mine.unshift({ n: v.o + 1, b: p, pts: `+${g}`, ink: g ? accent : '#B4BAAF' }); result = `Over ${v.o + 1} went for ${v.runs}. You called ${p}: ${g ? '+' + g : 'no'} points.`; });
+    Object.keys(s.picks).map(Number).filter(o => !(m.overs[o] && m.overs[o].done)).sort().forEach(o => mine.unshift({ n: o + 1, b: s.picks[o], pts: 'waiting', ink: '#B4BAAF' }));
+    const board = [['Meera', 62, '5/8'], ['Farhan', 53, '4/9'], ['Tara', 49, '4/7'], ['Joel', 40, '3/8']].concat(s.user ? [['You', pts, `${right}/${tried}`]] : []).sort((a, b) => b[1] - a[1]).map(([name, p, rt], i) => ({ pos: i + 1, name, pts: p, right: rt, bg: name === 'You' ? accent : 'transparent', ink: name === 'You' ? ink : chalk }));
+    const lb = m.balls[m.balls.length - 1], six = s.moment === '6', left = startOver ? 0 : 6 - (m.legal % 6), bw = m.bowl[cur % 5];
+    const a = s.hist[0], pin = (s.scrolled || s.tab !== 0) && s.phase === 'in', new_ = s.frozen === null ? 0 : s.tokens.length - s.frozen;
+    const bk = (big, o, sel) => KEYS.map(t => ({ t, on: sel === t ? 'true' : 'false', pick: choose(o, t), bg: sel === t ? (big ? ink : chalk) : (big ? 'transparent' : '#343B36'), ink: sel === t ? (big ? accent : ink) : (big ? ink : chalk) }));
+    const lockIn = (o, t) => () => t && this.setState({ picks: { ...s.picks, [o]: t }, sel: null }), chase = this.side === 'b', need = TARGET - m.runs, ballsLeft = OVERS * 6 - m.legal;
+    const wait = `${left} ball${left === 1 ? '' : 's'}`, long = String(m.runs).length > 2, sheetTitle = s.sheet === 'card' ? 'Scorecard' : s.user ? 'Your account' : s.join ? 'Create account' : 'Sign in';
+    return {
+      accent, line, liveRef: this.liveRef, chatRef: this.chatRef, onScroll: e => this.onScroll(e), replay: () => this.live && this.open(), toTop: () => this.toTop(), enter: () => this.enter(),
+      spoken: `${lb.line} ${lb.score}.`, showLive: s.tab === 0 ? 'block' : 'none', showPredict: s.tab === 1 ? 'block' : 'none', showChat: s.tab === 2 ? 'flex' : 'none', showAsk: s.tab === 3 ? 'flex' : 'none',
+      runs: m.runs, wkts: m.wkts, overs: `${Math.floor(m.legal / 6)}.${m.legal % 6}`, tickAnim: fresh && lb.r ? `tick${flip} .35s cubic-bezier(.2,.9,.3,1.2)` : 'none', overNow: cur + 1, thisOver, team: TEAMS[this.side].name, inningsText: chase ? `Target ${TARGET}` : '1st innings', rateText: chase ? `Need ${need} off ${ballsLeft}, at ${(need * 6 / ballsLeft).toFixed(2)}` : `Run rate ${(m.runs * 6 / m.legal).toFixed(2)}`, runsSize: long ? '132px' : '172px', openSize: long ? '272px' : '418px', openWkt: m.wkts > 9 ? '230px' : '418px',
+      account: s.user ? 'Asha' : 'Sign in', openAccount: () => this.setState({ sheet: 'account' }), openCard: () => this.setState({ sheet: 'card' }), closeSheet: () => this.setState({ sheet: null }), sheet: s.sheet === 'card' || (s.sheet === 'account' && s.user), auth: s.sheet === 'account' && !s.user, returning: !s.join, authBg: s.join ? accent : '#FF4D4D', artMove: s.join ? 'translateY(26px)' : 'translateY(70px) scale(1.14)', authGo: s.join ? 'Create account' : 'Sign in', passHint: s.join ? 'At least 4 characters' : 'Off in this mockup', modes: [['Sign in', false], ['Create account', true]].map(([t, j]) => ({ t, on: s.join === j ? 'true' : 'false', go: () => this.setState({ join: j }), bg: s.join === j ? chalk : ink, ink: s.join === j ? ink : chalk })), sheetTitle, sheetCard: s.sheet === 'card', sheetUser: s.sheet === 'account' && s.user, joining: s.join, yes: true, signIn: e => { e.preventDefault(); this.setState({ user: true, sheet: null }); }, signOut: () => this.setState({ user: false, sheet: null, sel: null }), signedIn: s.user, signedOut: !s.user,
+      cardBat: m.bat.filter((b, i) => b.how !== 'not out' || i === m.on || i === m.off), cardBowl: m.bowl.filter(b => b.b).map(b => ({ ...b, o: `${Math.floor(b.b / 6)}.${b.b % 6}` })), mine, hasMine: s.user && mine.length > 0,
+      batters: [m.on, m.off].sort((x, y) => x - y).map(i => ({ ...m.bat[i], unit: m.bat[i].balls === 1 ? 'ball' : 'balls', role: i === m.on ? 'on strike' : '' })), bowler: { name: bw.name, w: bw.w, r: bw.r, o: `${Math.floor(bw.b / 6)}.${bw.b % 6}` },
+      moment: !!s.moment, momentBg: six ? ink : '#FF4D4D', momentInk: six ? accent : ink, momentLine: six ? '#FF4D4D' : chalk, momentWord: six ? 'SIX' : 'OUT', momentSize: six ? '206px' : '196px', momentStretch: six ? '94%' : '76%', momentText: lb.line, momentPath: six ? 'M-10 210 C90 190 210 20 380 -10' : 'M-10 150 C90 200 270 190 380 30',
+      quickTitle: none ? 'Last over of the innings' : `Runs in over ${nx + 1}?`, quickOpen: !none && !(s.user && s.picks[nx]), quickPicked: s.user && s.picks[nx] || '', quickSel: sq, buckets: bk(false, nx, sq), lockQuick: lockIn(nx, sq), locksIn: none ? '' : startOver ? 'Locks next ball' : `Locks in ${wait}`,
+      bigTitle: none ? 'No overs left to predict' : 'How many runs?', nextOver: none ? OVERS : tv + 1, nextStretch: tv + 1 > 9 ? '80%' : '122%', openOvers: open.map(o => ({ t: `Over ${o + 1}`, on: o === tv ? 'true' : 'false', go: () => this.setState({ ov: o, sel: null }), bg: o === tv ? ink : 'transparent', ink: o === tv ? chalk : ink })),
+      locksLong: tv > nx ? `Locks when over ${tv + 1} starts.` : startOver ? 'Locks when the next ball is bowled.' : `Locks in ${wait}, when the over starts.`, canPick: s.user && !none && !s.picks[tv], picked: s.user && s.picks[tv] || '', noSel: !sb, bucketsBig: bk(true, tv, sb), lock: lockIn(tv, sb), lockText: sb ? `Lock in ${sb}` : 'Pick a range', lockBg: sb ? accent : '#DCE0D5', lockInk: sb ? ink : '#555C56', result: s.user && result || '', board, feed,
+      chat: s.chat.map(([by, text]) => ({ by, text, side: by === 'You' ? 'flex-end' : 'flex-start', bg: by === 'You' ? accent : '#1D211E', ink: by === 'You' ? ink : chalk })), chatNote: s.note || '', draft: s.draft, typeChat: e => this.setState({ draft: e.target.value, note: null }), send: e => this.send(e),
+      askQ: a.q, askBig: a.big, askBigSize: !a.big ? '0px' : a.big.length > 3 ? '138px' : '210px', askA: a.text, askSrc: a.src, earlier: s.hist.slice(1), question: s.question, askHint: s.listening ? 'Listening…' : 'Ask about this match', typeAsk: e => this.setState({ question: e.target.value }), ask: e => { e.preventDefault(); if (s.question.trim()) this.askNow(s.question.trim()); },
+      micOn: s.listening ? 'true' : 'false', micBg: s.listening ? '#FF4D4D' : '#262B27', micInk: s.listening ? ink : chalk, mic: () => this.listen(), aloudOn: s.aloud ? 'true' : 'false', aloudText: s.aloud ? 'Reading aloud' : 'Read aloud', aloudBg: s.aloud ? chalk : '#262B27', aloudInk: s.aloud ? ink : chalk, toggleAloud: () => this.setState({ aloud: !s.aloud }),
+      asks: ["What's the score?", 'Who is the best bowler?', 'What happened on the last ball?', 'What is the run rate?', 'Who will win?'].map(t => ({ t, go: () => this.askNow(t) })),
+      pinBg: s.moment === 'W' ? '#FF4D4D' : accent, pinMove: pin ? 'translateY(0)' : 'translateY(-80px)', pinTab: pin ? 0 : -1, waiting: new_ && s.tab === 0 ? `${new_} new ball${new_ === 1 ? '' : 's'}` : '',
+      pill: `translateX(${s.tab * 100}%)`, tabs: ['Match', 'Predict', 'Chat', 'Ask'].map((t, i) => ({ t, cur: i === s.tab ? 'page' : 'false', ink: i === s.tab ? ink : chalk, go: () => i === 0 && s.tab === 0 ? this.toTop() : this.setState({ tab: i }) })),
+      opening: s.phase !== 'in', openClip: s.phase === 'closing' ? 'inset(64px 12px 544px 12px round 28px)' : 'inset(0px 0px 0px 0px round 0px)', openFade: s.phase === 'closing' ? 0 : 1, openMove: s.phase === 'closing' ? 'translateY(-60px) scale(.6)' : 'none', caught: s.caught, total: s.tokens.length, catchText: s.caught < s.tokens.length ? 'Catching you up' : 'All caught up'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+/* The Match screen is in match.css and its ball feed in feed.css. This file holds the other three tabs:
+   Predict, Chat and Ask. Sizes come from docs/redesign/DESIGN.md and prototype-source.html. */
+
+/* ---- Chat and Ask: one fixed-height pane, so ONE thing scrolls (the list) and the box you type in stays put ----
+   74px above is the pinned score bar, 96px below is the tab bar and its gap; main adds 24px more padding, so the
+   negative margin gives the page exactly the height of the screen and the page itself never scrolls. */
+.panel[data-view='chat'], .panel[data-view='ask'] {
+  display: flex; flex-direction: column; gap: var(--gutter); margin-bottom: -24px; min-height: 360px;
+  height: calc(var(--vvh, 100dvh) - 170px - env(safe-area-inset-bottom));
+}
+
+/* ---- Predict ---- */
+.predict-card {
+  position: relative; height: 494px; border-radius: var(--radius-card); overflow: hidden; container-type: inline-size;
+  background: var(--chalk); color: var(--ink); --ring: var(--ink);
+}
+.predict-title { position: relative; margin: 18px 20px 0; font-size: 24px; font-weight: 800; line-height: 1.1; }
+.predict-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.predict-line path { stroke: var(--red); }
+.predict-overs { position: relative; margin: 14px 16px 0; display: flex; gap: 8px; }
+.predict-over {
+  flex: 1; display: flex; align-items: center; justify-content: center; height: 44px; padding: 0; border: 2px solid var(--ink);
+  border-radius: 22px; background: transparent; color: var(--ink); font-size: 16px; font-weight: 700;
+}
+.predict-over[aria-pressed='true'] { background: var(--ink); color: var(--chalk); }
+.predict-dot { width: 8px; height: 8px; margin-left: 7px; border-radius: 50%; background: currentColor; }
+.predict-num {
+  position: absolute; left: 0; right: 0; top: 122px; text-align: center; white-space: nowrap; pointer-events: none;
+  font-size: min(64.5cqw, 236px); font-weight: 900; font-stretch: 122%; line-height: 0.74; letter-spacing: -0.05em;
+}
+.predict-num[data-wide] { font-stretch: 80%; } /* over 10 has two digits */
+.predict-foot { position: absolute; left: 16px; right: 16px; bottom: 16px; }
+.predict-text { margin: 0 4px 12px; font-size: 17px; font-weight: 500; }
+.predict-locks { margin: 0 4px 10px; font-size: 15px; font-weight: 500; }
+.predict-buckets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.predict-buckets .choice span {
+  min-height: 64px; border: 2px solid var(--ink); border-radius: var(--radius-control); background: transparent; color: var(--ink);
+  font-size: 25px; font-weight: 800; font-stretch: 85%;
+}
+.predict-buckets .choice input:checked + span { background: var(--ink); color: var(--lime); }
+.predict-main { width: 100%; height: 54px; margin-top: 8px; border: 0; border-radius: var(--radius-control); background: var(--ink); color: var(--chalk); font-size: 17px; font-weight: 800; }
+.predict-text + .predict-main { height: 56px; margin-top: 0; }
+.predict-lock { background: #dce0d5; color: var(--ink); }
+.predict-lock[data-ready] { background: var(--lime); }
+.predict-lock:disabled { opacity: 0.6; cursor: not-allowed; }
+.predict-picked {
+  padding: 16px 18px; border-radius: 20px; background: var(--ink); color: var(--chalk); display: flex; align-items: center;
+  justify-content: space-between; gap: 12px; animation: rise 250ms ease-out;
+}
+.predict-picked strong { font-size: 46px; font-weight: 900; font-stretch: 85%; line-height: 1; color: var(--lime); }
+.predict-picked span { max-width: 160px; font-size: 15px; text-align: right; }
+.predict-error { margin: 8px 0 0; padding: 8px 14px; border-radius: 14px; background: var(--red); color: var(--ink); font-size: 15px; font-weight: 600; }
+.predict-rule { margin: 2px 12px 0; font-size: 15px; color: var(--muted); }
+.scored-line { margin: 0 12px; font-size: 17px; font-weight: 700; color: var(--lime); }
+
+.mine h2, .board h2 { font-size: 27px; font-weight: 800; line-height: 1.1; }
+.mine { margin-top: 16px; padding: 0 12px; }
+.mine h2 { margin-bottom: 6px; }
+.mine ul { list-style: none; margin: 0; padding: 0; }
+.mine li { height: 48px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--rule); font-size: 17px; }
+.mine-over { flex: 1; }
+.mine-bucket { font-weight: 700; }
+.mine-pts { width: 74px; text-align: right; font-weight: 800; color: var(--muted); }
+.mine-pts[data-won] { color: var(--lime); }
+
+.board { margin-top: 16px; }
+.board-head { display: flex; align-items: baseline; justify-content: space-between; margin: 0 12px 8px; }
+.board-rows { list-style: none; margin: 0; padding: 0; }
+.board-row { height: 56px; padding: 0 12px; border-radius: var(--radius-control); display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; }
+.board-row[data-me] { background: var(--lime); color: var(--ink); }
+.board-pos { width: 22px; font-size: 20px; font-weight: 900; }
+.board-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-right { font-size: 15px; font-weight: 500; }
+.board-pts { width: 40px; text-align: right; font-size: 20px; font-weight: 800; }
+
+/* ---- Chat ---- */
+.chat-log-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 8px 4px; }
+.chat-log::before { content: ''; flex: 1; } /* pushes a short conversation down to the box you type in */
+.chat-empty { margin: auto; padding: 16px; text-align: center; color: var(--muted); font-size: 17px; }
+.bubble { margin: 0; max-width: 280px; align-self: flex-start; padding: 10px 15px; border-radius: 20px; background: var(--card); overflow-wrap: anywhere; font-size: 16px; }
+.bubble b { display: block; font-size: 14px; font-weight: 700; opacity: 0.8; }
+.bubble[data-mine] { align-self: flex-end; background: var(--lime); color: var(--ink); }
+.new-messages {
+  position: absolute; bottom: 8px; left: 0; right: 0; margin-inline: auto; width: fit-content; min-height: 44px; padding: 0 20px;
+  border: 0; border-radius: 22px; background: var(--chalk); color: var(--ink); --ring: var(--ink); font-size: 15px; font-weight: 800; animation: rise 200ms ease-out;
+}
+.chat-error, .ask-error { margin: 0 4px; padding: 10px 14px; border-radius: 16px; background: var(--red); color: var(--ink); font-size: 15px; font-weight: 600; animation: rise 200ms ease-out; }
+.chat-foot { position: relative; display: flex; gap: 8px; }
+.chat-foot .chat-input, .ask-form .ask-input {
+  flex: 1; min-width: 0; height: 52px; padding: 0 18px; border-radius: 26px; background: var(--ink);
+}
+.chat-send, .ask-go { flex: none; height: 52px; padding: 0 20px; border: 0; border-radius: 26px; background: var(--lime); color: var(--ink); font-weight: 800; }
+.chat-send:disabled, .ask-go:disabled { opacity: 0.5; cursor: not-allowed; }
+.chat-count { position: absolute; right: 6px; top: -22px; font-size: 14px; color: var(--muted); }
+.chat-signin { width: 100%; height: 56px; border: 0; border-radius: 28px; background: var(--chalk); color: var(--ink); --ring: var(--ink); font-size: 17px; font-weight: 800; }
+
+/* ---- Ask ---- */
+.ask-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 8px; }
+.ask-empty { margin: 0; font-size: 17px; color: var(--muted); }
+.ask-now { container-type: inline-size; }
+.ask-q { margin: 0; font-size: 17px; color: var(--muted); }
+.ask-numeral {
+  margin: 22px 0 24px -6px; color: var(--lime); font-weight: 900; font-stretch: 84%; line-height: 0.74; letter-spacing: -0.05em; white-space: nowrap;
+  animation: rise 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.ask-numeral[data-size='large'] { font-size: min(53.8cqw, 210px); }
+.ask-numeral[data-size='small'] { font-size: min(35.4cqw, 138px); }
+.ask-a { margin: 14px 0 0; font-size: 28px; font-weight: 800; font-stretch: 92%; line-height: 1.12; letter-spacing: -0.01em; text-wrap: balance; }
+.ask-numeral + .ask-a { margin-top: 0; }
+.ask-meta { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ask-source { margin: 0; font-size: 15px; color: var(--muted); }
+[data-source='refusal'] .ask-source { color: var(--amber); }
+[data-source='fallback'] .ask-source { color: var(--red); }
+.ask-earlier { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.ask-earlier .ask-q { font-size: 15px; }
+.ask-a-small { margin: 2px 0 0; font-size: 17px; font-weight: 600; }
+.ask-earlier .ask-source { margin-top: 2px; font-size: 14px; }
+.ask-controls { flex: none; display: grid; gap: 8px; }
+.aloud {
+  position: relative; justify-self: end; min-height: 44px; padding: 0 14px; border-radius: 22px; display: flex; align-items: center;
+  background: var(--control); color: var(--chalk); font-size: 14px; font-weight: 700; transition: background 200ms, color 200ms;
+}
+.aloud[data-on] { background: var(--chalk); color: var(--ink); }
+.aloud input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.aloud:has(input:focus-visible) { outline: 3px solid var(--ring); outline-offset: 2px; }
+.ask-chips { display: flex; gap: 8px; overflow-x: auto; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); scrollbar-width: none; }
+.ask-chips::-webkit-scrollbar { display: none; }
+.ask-chips .chip { flex: none; white-space: nowrap; }
+.ask-form { display: flex; gap: 8px; }
+.ask-mic { flex: none; width: 52px; height: 52px; border: 0; border-radius: 26px; display: grid; place-items: center; background: var(--control); color: var(--chalk); transition: background 200ms; }
+.ask-mic[data-on] { background: var(--red); color: var(--ink); --ring: var(--chalk); }
+.ask-mic:disabled { opacity: 0.5; }

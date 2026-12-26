@@ -1,7 +1,16 @@
+import { useEffect, useMemo, useState } from 'react';
+import { BallFeed } from '../components/BallFeed.jsx';
+import { Crease } from '../components/Crease.jsx';
+import { OverChips } from '../components/OverChips.jsx';
+import { QuickPredict } from '../components/QuickPredict.jsx';
+import { ScoreCard } from '../components/ScoreCard.jsx';
+import { ScorecardSheet } from '../components/ScorecardSheet.jsx';
+import { SummaryCard } from '../components/SummaryCard.jsx';
 import { EmptyState, Skeleton } from '../components/ui.jsx';
-import { ballSymbol, ballWords, chaseOf, formatRate, isNotable, oversLabel, runRate, teamName } from '../lib/format.js';
-
-const kindOf = (b) => (b.wicket ? 'wicket' : b.extraType ? 'extra' : b.batRuns === 6 ? 'six' : b.batRuns === 4 ? 'four' : 'plain');
+import { creaseOf, scorecardOf } from '../lib/crease.js';
+import { ballWords, isNotable, overBalls, overNumber, oversLabel, teamName } from '../lib/format.js';
+import { MOMENT_MS, momentFor } from '../lib/moment.js';
+import { useLive } from '../lib/useStore.js';
 
 // What a screen reader hears. It only changes on a wicket, a boundary, an over or an innings break, so
 // it is announced at those moments and not every 2.5 seconds. It is derived from the balls during
@@ -14,199 +23,69 @@ function announcementFor(balls, match) {
   return `${what} ${team} ${b.scoreRuns} for ${b.scoreWickets} after ${oversLabel(b.legalBalls)} overs.`;
 }
 
-function ScoreCard({ match, balls }) {
-  const last = balls.at(-1);
-  const team = teamName(match, last.battingTeam);
-  const chase = chaseOf(last, match.overs);
-  const rate = runRate(last.scoreRuns, last.legalBalls);
-  return (
-    <section className="card score-card" aria-labelledby="score-h">
-      <h2 id="score-h" className="sr-only">
-        Live score
-      </h2>
-      <p className="team">
-        {team} · {last.innings === 1 ? '1st' : '2nd'} innings
-      </p>
-      <p className="score-big">
-        <span aria-hidden="true">
-          {last.scoreRuns}
-          <span className="slash">/</span>
-          {last.scoreWickets}
-        </span>
-        <span className="sr-only">
-          {last.scoreRuns} for {last.scoreWickets}
-        </span>
-      </p>
-      <p className="score-meta">
-        <span>
-          Overs <strong>{oversLabel(last.legalBalls)}</strong> / {match.overs}
-        </span>
-        <span>
-          Run rate <strong>{formatRate(rate)}</strong>
-        </span>
-      </p>
-      {chase && (
-        <p className="chase">
-          Target <strong>{chase.target}</strong>: need <strong>{chase.needed}</strong> from <strong>{chase.ballsLeft}</strong> balls
-          {chase.requiredRate !== null && <> (required {formatRate(chase.requiredRate)})</>}
-        </p>
-      )}
-      <dl className="crease">
-        <div>
-          <dt>Batting</dt>
-          <dd>
-            {last.batter}, {last.nonStriker}
-          </dd>
-        </div>
-        <div>
-          <dt>Bowling</dt>
-          <dd>{last.bowler}</dd>
-        </div>
-      </dl>
-    </section>
-  );
-}
+// `stale`: the connection is down, so the score may be old. `onScoreVisibility`: tells the app when the score card is
+// scrolled out of view (the pinned bar slides in then).
+export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibility }) {
+  const match = useLive((s) => s.match);
+  const balls = useLive((s) => s.balls);
+  const summaries = useLive((s) => s.summaries);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-function OverStrip({ balls }) {
-  const last = balls.at(-1);
-  const inOver = balls.filter((b) => b.cycle === last.cycle && b.innings === last.innings && b.over === last.over);
-  // Right after an over ends, show the over that just finished instead of an empty strip.
-  return (
-    <section className="card" aria-labelledby="over-h">
-      <h2 id="over-h">This over</h2>
-      <ol className="over-strip">
-        {inOver.map((b) => (
-          <li key={b.seq} className="dot" data-kind={kindOf(b)} aria-label={ballWords(b)}>
-            <span aria-hidden="true">{ballSymbol(b)}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
+  // Worked out from the balls on every ball. useMemo: only when the balls or the match really changed.
+  const crease = useMemo(() => (match ? creaseOf(balls, match) : null), [balls, match]);
+  const card = useMemo(() => (sheetOpen && match ? scorecardOf(balls, match) : null), [sheetOpen, balls, match]);
 
-function BallFeed({ balls }) {
-  const recent = balls.slice(-25).reverse();
-  return (
-    <section className="card" aria-labelledby="feed-h">
-      <h2 id="feed-h">Ball by ball</h2>
-      <ol className="feed">
-        {recent.map((b, i) => (
-          <li key={b.seq} data-kind={kindOf(b)}>
-            <span className="when">
-              <span aria-hidden="true">{oversLabel(b.legalBalls)}</span>
-              <span className="sr-only">After {oversLabel(b.legalBalls)} overs</span>
-            </span>
-            <span>
-              <span className="result">{ballWords(b)}</span>
-              <span className="muted"> · {b.bowler} to {b.batter}</span>
-              <br />
-              {b.commentary ? (
-                <span className="line">{b.commentary}</span>
-              ) : i < 2 ? (
-                <span className="pending">Commentary on its way…</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-// The demo match loops, so the newest summary can belong to the match that just ended. Say so.
-function SummaryCard({ summary, isCurrent }) {
-  return (
-    <section className="card summary-card" aria-labelledby="sum-h">
-      <h2 id="sum-h">
-        {isCurrent ? '' : 'Previous match: '}Innings {summary.innings} summary <span className="badge">{summary.source === 'ai' ? 'AI' : 'Auto'}</span>
-      </h2>
-      <p>{summary.summary}</p>
-      <ul>
-        {summary.highlights.map((h) => (
-          <li key={h}>{h}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function Scorecard({ match }) {
-  const sb = match.scoreboard;
-  if (!sb?.batters?.length) return null;
-  return (
-    <details className="card">
-      <summary>Full scorecard</summary>
-      <div className="table-wrap">
-        <table>
-          <caption>Batting</caption>
-          <thead>
-            <tr>
-              <th scope="col">Batter</th>
-              <th scope="col" className="num">R</th>
-              <th scope="col" className="num">B</th>
-              <th scope="col" className="num">4s</th>
-              <th scope="col" className="num">6s</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sb.batters.map((b) => (
-              <tr key={b.name}>
-                <th scope="row">
-                  {b.name}
-                  {b.out && <span className="muted small"> ({b.outKind})</span>}
-                </th>
-                <td className="num">{b.runs}</td>
-                <td className="num">{b.balls}</td>
-                <td className="num">{b.fours}</td>
-                <td className="num">{b.sixes}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <table>
-          <caption>Bowling</caption>
-          <thead>
-            <tr>
-              <th scope="col">Bowler</th>
-              <th scope="col" className="num">O</th>
-              <th scope="col" className="num">R</th>
-              <th scope="col" className="num">W</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sb.bowlers.map((b) => (
-              <tr key={b.name}>
-                <th scope="row">{b.name}</th>
-                <td className="num">{b.overs}</td>
-                <td className="num">{b.runs}</td>
-                <td className="num">{b.wickets}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  );
-}
-
-export function MatchView({ snap }) {
-  const { match, balls, summaries } = snap;
+  // SIX and OUT takeovers. Worked out while rendering from the newest ball and the one before it (no effect copies
+  // state): only a single new ball right after the one on screen counts, never the first load or a replay.
+  const newest = balls.at(-1);
+  const [prev, setPrev] = useState(newest ?? null);
+  const [moment, setMoment] = useState(null);
+  if (newest && newest.seq !== prev?.seq) {
+    setPrev(newest);
+    const m = momentFor(prev, newest, { stale, visible: typeof document === 'undefined' || !document.hidden });
+    if (m) setMoment(m);
+  }
+  useEffect(() => {
+    if (!moment) return undefined;
+    const id = setTimeout(() => setMoment(null), MOMENT_MS);
+    return () => clearTimeout(id);
+  }, [moment]);
   if (!match) return <Skeleton lines={4} label="Loading the match" />;
   if (balls.length === 0) {
     return <EmptyState title="Waiting for the first ball">The next delivery will appear here the moment it is bowled.</EmptyState>;
   }
+  const last = balls.at(-1);
+  const inOver = overBalls(balls);
   return (
     <>
       <h1 className="sr-only">Live match</h1>
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcementFor(balls, match)}
       </div>
-      <ScoreCard match={match} balls={balls} />
-      <OverStrip balls={balls} />
+      <div className="match-col match-left">
+      <ScoreCard match={match} last={last} stale={stale} onVisibility={onScoreVisibility} moment={moment ? { ...moment, ball: balls.findLast((b) => b.seq === moment.seq) ?? last } : null} />
+      <div className="this-over">
+        <span className="muted">Over {overNumber(last.over)}</span>
+        <OverChips balls={inOver} />
+      </div>
+      <Crease crease={crease} />
+      <button type="button" className="btn outline wide" onClick={() => setSheetOpen(true)}>
+        Full scorecard
+      </button>
+      <QuickPredict
+        last={last}
+        oversPerSide={match.overs}
+        user={auth.user}
+        token={auth.token}
+        goAccount={goAccount}
+        onTooLate={live.refreshDetail}
+      />
+      </div>
+      <div className="match-col match-right">
       {summaries[0] && <SummaryCard summary={summaries[0]} isCurrent={summaries[0].cycle === match.cycle} />}
-      <BallFeed balls={balls} />
-      <Scorecard match={match} />
+      <BallFeed balls={balls} match={match} />
+      </div>
+      <ScorecardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} card={card} />
     </>
   );
 }

@@ -1,0 +1,74 @@
+/* ---- Sign in, create account, and the account sheet (docs/redesign/DESIGN.md section 8) ----
+   Sign in is a full-screen red page with the ball that broke the stumps; create account is lime with the helmet and bat.
+   The artwork gives up room when the screen is short or the keyboard is open; the form never does. */
+
+@keyframes bob { 50% { transform: translateY(-7px) rotate(-1.2deg); } }
+@keyframes slam { from { transform: scale(1.7) rotate(-5deg); opacity: 0; } }
+
+/* Account is drawn over the page (fixed), so its panel takes no room in the layout. */
+.panel[data-view='account'] { display: contents; }
+html:has(.app[data-account]) { overflow: hidden; }
+
+.auth {
+  --auth-bg: var(--red); --ring: var(--ink);
+  position: fixed; z-index: 35; left: 0; right: 0; top: 0; height: var(--vvh, 100dvh);
+  display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+  background: var(--auth-bg); color: var(--ink); transition: background 300ms;
+}
+.auth { --art-y: 70px; --art-k: 1.14; } /* from the prototype: the red page's ball is bigger and lower */
+.auth[data-mode='signup'] { --auth-bg: var(--lime); --art-y: 26px; --art-k: 1; }
+
+.auth-close {
+  position: absolute; z-index: 2; left: 14px; top: calc(14px + env(safe-area-inset-top)); height: 44px; padding: 0 18px;
+  border: 3px solid var(--ink); border-radius: 22px; background: var(--chalk); color: var(--ink); font-size: 15px; font-weight: 800;
+}
+
+.auth-art { position: relative; flex: 1 1 auto; min-height: 140px; overflow: hidden; }
+.auth-art-inner {
+  position: absolute; top: 0; left: 50%; width: 390px; height: 380px; margin-left: -195px;
+  transform: translateY(calc(var(--art-y) * var(--art, 1))) scale(calc(var(--art, 1) * var(--art-k))); transform-origin: 50% 0; transition: transform 350ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.auth-art-slam { position: absolute; inset: 0; animation: slam 420ms cubic-bezier(0.2, 1.3, 0.4, 1); } /* the artwork slams in each time the mode changes */
+
+.auth-form {
+  flex: none; width: min(100%, var(--column)); margin-inline: auto; display: grid; gap: 12px;
+  padding: 18px 20px calc(24px + env(safe-area-inset-bottom)); border-top: 5px solid var(--ink); border-radius: 34px 34px 0 0;
+  background: var(--chalk); color: var(--ink);
+}
+.auth-form .field { gap: 4px; }
+.auth-form .field label { font-size: 16px; font-weight: 700; }
+.auth-form input[type='text'], .auth-form input[type='email'], .auth-form input[type='password'] {
+  height: 52px; padding: 0 16px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; color: var(--ink); font-weight: 500;
+}
+.auth-form input::placeholder { color: var(--edge); }
+.auth-form input[aria-invalid='true'] { border-color: var(--red); }
+
+.auth-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 28px; background: var(--ink); }
+.auth-switch label { position: relative; }
+.auth-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.auth-switch span {
+  display: grid; place-items: center; height: 46px; border-radius: 23px; color: var(--chalk); font-size: 16px; font-weight: 800;
+  transition: background 250ms, color 250ms;
+}
+.auth-switch input:checked + span { background: var(--chalk); color: var(--ink); }
+.auth-switch input:focus-visible + span { outline: 3px solid var(--chalk); outline-offset: -3px; }
+.auth-switch input:checked:focus-visible + span { outline-color: var(--ink); }
+
+.auth-submit {
+  width: 100%; height: 58px; margin-top: 2px; border: 0; border-radius: 20px; background: var(--ink); color: var(--auth-bg, var(--chalk));
+  font-size: 19px; font-weight: 900;
+}
+.auth-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ---- signed in: a bottom sheet over the screen you came from ---- */
+.account-wrap { position: fixed; z-index: 35; inset: 0; }
+.account-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: rgba(11, 13, 12, 0.72); }
+.account-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; width: min(100%, var(--column)); margin-inline: auto; max-height: 88dvh; overflow-y: auto;
+  padding: 22px 20px calc(28px + env(safe-area-inset-bottom)); border-radius: 32px 32px 0 0; background: var(--chalk); color: var(--ink); --ring: var(--ink);
+  animation: sheet 340ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.account-sheet .sheet-head h1 { font-size: 32px; font-weight: 900; font-stretch: 90%; line-height: 1.05; }
+.account-who { margin-top: 12px; font-size: 17px; }
+.account-admin { margin-top: 8px; }
+.account-sheet .auth-submit { margin-top: 18px; }
