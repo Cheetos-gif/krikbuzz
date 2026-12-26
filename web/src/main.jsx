@@ -11,6 +11,7 @@ import './styles/feed.css';
 import './styles/auth.css';
 import './styles/moments.css';
 import './styles/opening.css';
+import './styles/wide.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

@@ -750,3 +750,53 @@ stalls of up to 9.7 s. I could not prove the cause of the failure, so the docume
 3. Name the check that proves a number is in our data, and the one thing it cannot prove.
 4. Of 32 questions in the real-model run, how many reached the AI, and why does that matter when you describe the evidence?
 5. Which part of the 100,000-fan answer is measured, and which part is an estimate?
+
+## Redesign day (Sat 26 Dec): a new look, a crash, and what we kept safe
+
+### What was built, in plain words
+
+The website was redone in seven phases on a `redesign` branch (`docs/redesign/DESIGN.md` is the spec, the pictures are in
+`docs/redesign/screens/`). The idea: **the score is the poster**, numbers are the graphics, and one red line (the path
+of the ball) runs through everything.
+
+- **Foundation:** colours and the Archivo font (bundled, because the container's security policy blocks CDNs), a floating tab bar,
+  and every tab kept mounted so a half-typed message, a chosen range or the Ask history survives switching tabs.
+- **Match:** the score card, this over, live batters and bowler (worked out from the balls on every ball, because the server only
+  refreshes its scoreboard at the end of an over), the chase line, a pinned score bar, the quick prediction, the AI summary and
+  a scorecard sheet.
+- **Ball by ball:** a chip for each delivery on the red line, a giant "chapter" for each finished over, and a "3 new balls" pill that
+  **holds the list still** while you read (Safari has no scroll anchoring, so adding rows at the top would shove the text you are on).
+- **Predict, Chat, Ask:** a big over number with over buttons; one-scroller chat with a "New messages" pill; the number in an Ask
+  answer drawn large, picked by strict rules so that a doubtful case shows **no** number (a wrong giant number is worse than none).
+- **Sign in:** a full-screen red or lime page with the mascot drawn into the page (not an image, so its lettering gets the font), a
+  radio-group switch, and "back to where you came from" after signing in.
+- **Big moments:** SIX and OUT take over the score card for 1.7 s, **only when exactly one new ball arrives live**. Never for the
+  first load, a replay after a dropped connection, or a hidden page (`lib/moment.js`, six unit tests).
+- **The opening:** a poster drawn **over** a page that is already live. It can never delay the score: the score card is in the
+  page 0.3 s in, the poster is cosmetic, and any tap, key or scroll skips it. Once per session, at most 2.1 s, never offline.
+- **Over numbers:** the numeral swells and the line draws as a chapter scrolls into view. This is scroll-driven CSS, so there is no
+  scroll listener and no JavaScript. It moves only `transform` and the stroke offset, so it cannot change the layout.
+- **Reduced motion:** the opening is skipped, every animation is switched off, and a SIX or OUT still appears as a still card.
+- **Wide screens:** from 1000 px Match is two columns (a sticky score card on the left, the feed on the right).
+
+### The crash, and how we got the work back
+
+The laptop shut off mid-session. Git's `redesign` branch and 30 files were left filled with zero bytes. Git itself still held
+every committed object, so the branch was recreated from the object database, after first copying the whole folder. Files
+that had never been committed were gone and were rebuilt. Two lessons now in place: `core.fsync=all` so commits survive a crash,
+and a **safe tag** (`redesign-safe`) was pushed before the risky polish work began, so there is always a working version to submit.
+
+### Honest limits
+
+- Checked in desktop Chrome at phone and desktop sizes. **Not** tested on a real phone, in Safari, or with the real on-screen keyboard.
+- Headless Chrome blocks the microphone, so the "listening" picture uses a stand-in recogniser.
+- Content above the feed (for example the over strip) can change height when a ball arrives. Chrome compensates; Safari may not.
+- All tests ran against a fake AI. No real Groq call was made while building or testing the redesign.
+
+### Practice questions (Redesign day)
+
+1. Why does the opening poster never delay the live score, and what three things skip it?
+2. Name the three cases where SIX or OUT must **not** take over the score card, and say what one rule covers all three.
+3. Why does the feed stop adding rows while someone is reading, and what tells the page that they are reading?
+4. During a chase the Ask score answer names two scores, for example "85/6" then "38/1". Which one does the giant number show, and when does it show no number at all?
+5. After the crash, what proved that no committed work was lost, and what did we do before starting risky work today?

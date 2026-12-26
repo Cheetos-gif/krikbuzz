@@ -62,6 +62,7 @@ export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibil
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcementFor(balls, match)}
       </div>
+      <div className="match-col match-left">
       <ScoreCard match={match} last={last} stale={stale} onVisibility={onScoreVisibility} moment={moment ? { ...moment, ball: balls.findLast((b) => b.seq === moment.seq) ?? last } : null} />
       <div className="this-over">
         <span className="muted">Over {overNumber(last.over)}</span>
@@ -79,8 +80,11 @@ export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibil
         goAccount={goAccount}
         onTooLate={live.refreshDetail}
       />
+      </div>
+      <div className="match-col match-right">
       {summaries[0] && <SummaryCard summary={summaries[0]} isCurrent={summaries[0].cycle === match.cycle} />}
       <BallFeed balls={balls} match={match} />
+      </div>
       <ScorecardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} card={card} />
     </>
   );

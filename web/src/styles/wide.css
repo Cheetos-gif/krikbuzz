@@ -1,0 +1,26 @@
+/* ---- Wide screens (docs/redesign/DESIGN.md section 11) ----
+   Below 1000px the app is one centred column of 480px at most (shell.css). From 1000px: Match becomes two columns, the
+   score card down to the quick prediction on the left (about 420px, sticky) and the summary and feed on the right (about
+   560px). The other tabs are one centred 520px column. The tab bar is a centred 420px pill. */
+
+/* The two Match columns are invisible wrappers on a phone. */
+.match-col { display: contents; }
+
+@media (min-width: 1000px) {
+  .app { max-width: 1060px; }
+  .panel[data-view='match'] { grid-template-columns: 420px 560px; justify-content: center; column-gap: 24px; align-items: start; }
+  .match-col { display: grid; gap: var(--gutter); align-content: start; }
+  .match-left { position: sticky; top: 12px; }
+
+  .panel[data-view='predict'], .panel[data-view='chat'], .panel[data-view='ask'] { width: min(100%, 520px); margin-inline: auto; }
+  .app[data-pinned] main { padding-top: 78px; }
+
+  .tabbar { width: 420px; }
+  .pinned { width: min(520px, calc(100% - 24px)); }
+  .new-balls { margin-inline: auto; }
+
+  /* sign in: the artwork on the left half, the form on the right */
+  .auth { flex-direction: row; align-items: stretch; overflow: hidden; }
+  .auth-art { flex: 1 1 50%; min-height: 0; }
+  .auth-form { flex: 0 0 min(46%, 520px); width: auto; margin: auto 6vw auto 0; border: 5px solid var(--ink); border-radius: 34px; padding-bottom: 24px; }
+}

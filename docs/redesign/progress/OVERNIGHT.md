@@ -65,3 +65,18 @@ Tests: web 208/208, production build OK. Screenshots in `phase-4/`.
 **Not tested.** Safari and a real phone keyboard. The 320 px width for this screen. Focus trapping was tested in jsdom for the sheet only through Escape and the buttons, not Tab order in a browser.
 
 Tests: web 217/217, production build OK, server 329/330 (the one failure is the same `commentary.test.js` timing race described under Phase 2: `server/` is identical to `main`, and I did not touch it). Screenshots in `phase-5/`.
+
+## Phase 6: the big moments (branch `redesign-polish`)
+
+- **SIX and OUT** (`lib/moment.js`, 6 tests): the card is taken over for 1.7 s (circle wipe 380 ms, the word slams in, the line draws). Only when exactly ONE new ball follows the one on screen, the connection is live and the page is visible. Never for the first load, a replay or a hidden page. The real score stays in the page for screen readers. Seen live: a SIX arrived and showed; nothing showed at load.
+- **The opening** (`lib/opening.js`, `components/Opening.jsx`, 8 tests): a poster drawn OVER the live page, once per session, after the first balls load; the line draws 1.5 s, then it closes into the score card in 0.62 s (2.1 s in all). Measured in Chrome: the score card was in the page at 285 ms, the same moment the poster appeared, so it cannot delay the score. Skipped offline, on error, on another tab, with reduced motion. Tap, key or scroll skips it (checked). The counter shows the real number of balls loaded this innings.
+- **Chapter scroll animation:** scroll-driven CSS (`animation-timeline: view()`, inside `@supports`). Transform and stroke offset only. Over a 150-frame scripted scroll the average frame was 16.8 ms. Kept.
+- **Reduced motion** (checked in Chrome with the setting on): no opening, every animation `none`, and a SIX still shows as a still card.
+- Not done: the pinned bar turning red during a wicket moment.
+
+## Phase 7: finish
+
+- **Wide screens** (`styles/wide.css`): from 1000 px Match is two columns (420 px sticky score card side, 560 px feed side); Predict, Chat and Ask are one 520 px column; the tab bar is a 420 px pill; sign in puts the artwork left and the form right. Checked at 1280 px.
+- **Theme colour:** `index.html` and the manifest now use the ink `#0B0D0C` (was the old blue). `VERSION` in `sw.js` was bumped before this branch.
+- **Accessibility pass** (script over every tab at 390 px): no control without a name, no duplicate ids, no focusable control inside `aria-hidden`, nothing under 40 px, headings in order. Speed: layout shift 0.024 over the first 6 s of a fresh load (under 0.1); production JS 95 KB gzipped.
+- **Known limit:** content above the feed (the over strip) can change height as balls arrive. Chrome compensates with scroll anchoring; Safari may move the page by a few pixels.
