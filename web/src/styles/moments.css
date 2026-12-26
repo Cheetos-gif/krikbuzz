@@ -1,0 +1,25 @@
+/* ---- SIX and OUT: the score card is taken over for 1.7 s (docs/redesign/DESIGN.md section 10) ----
+   Animates only clip-path, transform and stroke offset. With reduced motion (base.css turns animations off) the same
+   card appears still, for the same time. */
+
+@keyframes wipe { from { clip-path: circle(0% at 82% 88%); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+
+.score-card { position: relative; }
+.moment {
+  position: absolute; inset: 0; z-index: 3; container-type: inline-size;
+  animation: wipe 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.moment[data-kind='six'] { background: var(--ink); color: var(--lime); }
+.moment[data-kind='out'] { background: var(--red); color: var(--ink); }
+.moment-word {
+  position: absolute; left: 0; right: 0; top: 26px; text-align: center; white-space: nowrap;
+  font-weight: 900; line-height: 0.8; letter-spacing: -0.04em; animation: slam 420ms cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+.moment-word[data-kind='six'] { font-size: min(56cqw, 206px); font-stretch: 94%; }
+.moment-word[data-kind='out'] { font-size: min(53.5cqw, 196px); font-stretch: 76%; }
+.moment-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.moment-line path { stroke-dasharray: 1; animation: draw 700ms ease-out; }
+.moment[data-kind='six'] .moment-line path { stroke: var(--red); }
+.moment[data-kind='out'] .moment-line path { stroke: var(--chalk); }
+.moment-text { position: absolute; left: 20px; right: 20px; bottom: 13px; margin: 0; font-size: 17px; font-weight: 700; }

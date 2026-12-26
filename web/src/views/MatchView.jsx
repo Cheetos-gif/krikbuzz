@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BallFeed } from '../components/BallFeed.jsx';
 import { Crease } from '../components/Crease.jsx';
 import { OverChips } from '../components/OverChips.jsx';
@@ -9,6 +9,7 @@ import { SummaryCard } from '../components/SummaryCard.jsx';
 import { EmptyState, Skeleton } from '../components/ui.jsx';
 import { creaseOf, scorecardOf } from '../lib/crease.js';
 import { ballWords, isNotable, overBalls, overNumber, oversLabel, teamName } from '../lib/format.js';
+import { MOMENT_MS, momentFor } from '../lib/moment.js';
 import { useLive } from '../lib/useStore.js';
 
 // What a screen reader hears. It only changes on a wicket, a boundary, an over or an innings break, so
@@ -34,6 +35,21 @@ export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibil
   const crease = useMemo(() => (match ? creaseOf(balls, match) : null), [balls, match]);
   const card = useMemo(() => (sheetOpen && match ? scorecardOf(balls, match) : null), [sheetOpen, balls, match]);
 
+  // SIX and OUT takeovers. Worked out while rendering from the newest ball and the one before it (no effect copies
+  // state): only a single new ball right after the one on screen counts, never the first load or a replay.
+  const newest = balls.at(-1);
+  const [prev, setPrev] = useState(newest ?? null);
+  const [moment, setMoment] = useState(null);
+  if (newest && newest.seq !== prev?.seq) {
+    setPrev(newest);
+    const m = momentFor(prev, newest, { stale, visible: typeof document === 'undefined' || !document.hidden });
+    if (m) setMoment(m);
+  }
+  useEffect(() => {
+    if (!moment) return undefined;
+    const id = setTimeout(() => setMoment(null), MOMENT_MS);
+    return () => clearTimeout(id);
+  }, [moment]);
   if (!match) return <Skeleton lines={4} label="Loading the match" />;
   if (balls.length === 0) {
     return <EmptyState title="Waiting for the first ball">The next delivery will appear here the moment it is bowled.</EmptyState>;
@@ -46,7 +62,7 @@ export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibil
       <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcementFor(balls, match)}
       </div>
-      <ScoreCard match={match} last={last} stale={stale} onVisibility={onScoreVisibility} />
+      <ScoreCard match={match} last={last} stale={stale} onVisibility={onScoreVisibility} moment={moment ? { ...moment, ball: balls.findLast((b) => b.seq === moment.seq) ?? last } : null} />
       <div className="this-over">
         <span className="muted">Over {overNumber(last.over)}</span>
         <OverChips balls={inOver} />
