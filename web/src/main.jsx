@@ -7,6 +7,7 @@ import './styles/shell.css';
 import './styles/components.css';
 import './styles/views.css';
 import './styles/match.css';
+import './styles/feed.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

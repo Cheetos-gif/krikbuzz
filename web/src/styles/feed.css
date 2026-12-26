@@ -1,0 +1,63 @@
+/* ---- Ball by ball: the red line, a chip for every delivery, and a chapter for every finished over ----
+   Values from docs/redesign/prototype-source.html. The feed is full width: rows and chapters run edge to edge. */
+
+.feed-wrap { margin-top: 22px; }
+.feed-title { margin: 0 0 10px; padding: 0 8px; font-size: 27px; font-weight: 800; line-height: 1.1; }
+.feed-start { height: 1px; }
+
+.feed { list-style: none; margin: 0 calc(-1 * var(--gutter)); padding: 0; }
+
+/* the line: 7px wide, its centre 38px from the left edge, so it meets the loop drawn inside each chapter */
+.feed-ball, .feed-innings { position: relative; }
+.feed-ball::before, .feed-innings::before {
+  content: ''; position: absolute; left: 34.5px; top: 0; bottom: 0; width: 7px; background: var(--red);
+}
+
+.feed-ball { min-height: 76px; padding: 12px 20px 12px 76px; }
+.feed-chip {
+  position: absolute; left: 16px; top: 14px; width: 44px; height: 44px; border-radius: 44px; display: grid; place-items: center;
+  background: var(--control); color: var(--chalk); border: 2px solid transparent; font-size: 18px; font-weight: 900;
+}
+.feed-ball[data-kind='four'] .feed-chip, .feed-ball[data-kind='six'] .feed-chip { background: var(--lime); color: var(--ink); }
+.feed-ball[data-kind='wicket'] .feed-chip { background: var(--red); color: var(--ink); }
+.feed-ball[data-kind='extra'] .feed-chip { border-color: var(--amber); color: var(--amber); }
+.feed-ball[data-new] .feed-chip { animation: pop 350ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+
+.feed-meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 14px; color: var(--muted); }
+.feed-at { font-weight: 700; color: var(--chalk); }
+.feed-line { margin-top: 1px; font-size: 17px; font-weight: 500; line-height: 1.35; }
+.feed-ball[data-kind='four'] .feed-line, .feed-ball[data-kind='six'] .feed-line, .feed-ball[data-kind='wicket'] .feed-line { font-weight: 800; }
+.feed-pending { color: var(--muted); font-style: italic; }
+
+/* where an innings (or the next match) began */
+.feed-innings { padding: 20px 20px 20px 76px; }
+.feed-innings h3 { font-size: 21px; font-weight: 800; line-height: 1.15; }
+.feed-innings p { margin-top: 2px; font-size: 15px; color: var(--muted); }
+
+/* ---- over chapter: 356px band, light by default, lime when the fan called the over ---- */
+.feed-chapter { list-style: none; }
+.feed-chapter section {
+  position: relative; height: 356px; overflow: clip; container-type: inline-size;
+  background: var(--chalk); color: var(--ink); --ring: var(--ink);
+}
+.feed-chapter[data-right] section { background: var(--lime); }
+.chapter-num {
+  position: absolute; left: 0; right: 0; top: 22px; text-align: center; white-space: nowrap;
+  font-size: min(84.6cqw, 330px); font-weight: 900; font-stretch: 122%; line-height: 0.74; letter-spacing: -0.05em;
+}
+.chapter-num[data-wide] { font-stretch: 76%; } /* over 10 has two digits */
+.chapter-line { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.chapter-line path { stroke: var(--red); stroke-linecap: butt; }
+.chapter-text { position: absolute; left: 76px; right: 20px; bottom: 18px; }
+.chapter-row { display: flex; justify-content: space-between; gap: 12px; margin: 0; }
+.chapter-title, .chapter-score { font-size: 24px; font-weight: 800; line-height: 1.1; }
+.chapter-sum { margin-top: 3px; font-size: 16px; font-weight: 500; }
+.chapter-sum b { font-weight: 800; }
+
+/* ---- the "3 new balls" pill ---- */
+.new-balls {
+  position: fixed; z-index: 17; left: 0; right: 0; margin-inline: auto; width: fit-content; min-width: 140px;
+  bottom: calc(92px + env(safe-area-inset-bottom)); height: 44px; padding: 0 22px; border: 0; border-radius: 22px;
+  background: var(--chalk); color: var(--ink); --ring: var(--ink); font-size: 15px; font-weight: 800;
+  animation: rise 200ms ease-out;
+}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { BallFeed } from '../components/BallFeed.jsx';
 import { Crease } from '../components/Crease.jsx';
 import { OverChips } from '../components/OverChips.jsx';
 import { QuickPredict } from '../components/QuickPredict.jsx';
@@ -7,7 +8,7 @@ import { ScorecardSheet } from '../components/ScorecardSheet.jsx';
 import { SummaryCard } from '../components/SummaryCard.jsx';
 import { EmptyState, Skeleton } from '../components/ui.jsx';
 import { creaseOf, scorecardOf } from '../lib/crease.js';
-import { ballWords, isNotable, kindOf, overBalls, overNumber, oversLabel, teamName } from '../lib/format.js';
+import { ballWords, isNotable, overBalls, overNumber, oversLabel, teamName } from '../lib/format.js';
 import { useLive } from '../lib/useStore.js';
 
 // What a screen reader hears. It only changes on a wicket, a boundary, an over or an innings break, so
@@ -19,35 +20,6 @@ function announcementFor(balls, match) {
   const team = teamName(match, b.battingTeam);
   const what = b.inningsEnd ? 'Innings over.' : b.legal && b.ballInOver === 6 && !b.wicket && b.batRuns < 4 ? 'End of the over.' : `${ballWords(b)}.`;
   return `${what} ${team} ${b.scoreRuns} for ${b.scoreWickets} after ${oversLabel(b.legalBalls)} overs.`;
-}
-
-function BallFeed({ balls }) {
-  const recent = balls.slice(-25).reverse();
-  return (
-    <section className="card" aria-labelledby="feed-h">
-      <h2 id="feed-h">Ball by ball</h2>
-      <ol className="feed">
-        {recent.map((b, i) => (
-          <li key={b.seq} data-kind={kindOf(b)}>
-            <span className="when">
-              <span aria-hidden="true">{oversLabel(b.legalBalls)}</span>
-              <span className="sr-only">After {oversLabel(b.legalBalls)} overs</span>
-            </span>
-            <span>
-              <span className="result">{ballWords(b)}</span>
-              <span className="muted"> · {b.bowler} to {b.batter}</span>
-              <br />
-              {b.commentary ? (
-                <span className="line">{b.commentary}</span>
-              ) : i < 2 ? (
-                <span className="pending">Commentary on its way…</span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
 }
 
 // `stale`: the connection is down, so the score may be old. `onScoreVisibility`: tells the app when the score card is
@@ -92,7 +64,7 @@ export function MatchView({ auth, goAccount, live, stale = false, onScoreVisibil
         onTooLate={live.refreshDetail}
       />
       {summaries[0] && <SummaryCard summary={summaries[0]} isCurrent={summaries[0].cycle === match.cycle} />}
-      <BallFeed balls={balls} />
+      <BallFeed balls={balls} match={match} />
       <ScorecardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} card={card} />
     </>
   );
