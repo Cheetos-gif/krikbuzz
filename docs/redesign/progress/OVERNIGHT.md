@@ -48,3 +48,20 @@ Checked live in Chrome at 390, 360 and 320 px: balls kept arriving every 2.5 s w
 Not tested on a real phone: the on-screen keyboard behaviour (`--vvh`) and Safari. Headless Chrome blocks the microphone, so the "listening" screenshot uses a stand-in recogniser; the real "Microphone access is blocked" message was seen too. Predict has no component test (it reads the live store, which has no way to be set up without a server); its logic is tested in the libraries and it was exercised live: signed out, signed in, lock, 409 path not forced.
 
 Tests: web 208/208, production build OK. Screenshots in `phase-4/`.
+
+## Phase 5: Sign in and create account
+
+**What it is now.** A full-screen page: red with the ball that broke the stumps for sign in, lime with the helmet and bat for create account. The colour and the mascot swap when the mode changes (the artwork slams in, 420 ms). The artwork is drawn into the page as inline SVG (`components/Mascot.jsx`, from `web/src/assets/mascot-*.svg`, copies of `docs/redesign/assets`), not through `<img>`, so the "KRIK BUZZ" lettering gets Archivo. The form is a chalk panel with thick ink outlines. Sign in / Create account is a native radio group, so "Sign in" matches exactly one button. When the screen is short or the keyboard is open, the artwork shrinks to the room left (`ResizeObserver`, no scroll events); the form never shrinks. Signed in, Account is a bottom sheet over the screen you came from: name, email, Admin badge, Sign out; Close, the backdrop and Escape close it, Tab stays inside it.
+
+**Returning to where the fan came from.** `router.returnTo()` remembers the screen Account was opened from. Sign in, create account, sign out and Close all go back there. Every screen stays mounted, so their state is intact. Checked live: signed out on Match, tapped "11+" in the quick prediction (it opened sign in), created an account, and landed on Match with "11+" still selected and "Lock in 11+" showing.
+
+**Differences from the picture, on purpose.**
+- Password hint is "At least 6 characters." (the design says 4; the server and `AccountView` already use 6). It is the placeholder, and it is also read out as the field's description.
+- The mockup's "Off in this mockup" password text is not used.
+- While Account is open the tab bar is `inert`, and the page behind a full-screen sign in is hidden.
+
+**Test change (you asked to be told).** Two checks in `account.test.jsx` clicked a button named "Create an account" to switch mode. The switch is now a radio, so they click `getByRole('radio', { name: 'Create account' })`. No test was deleted or skipped; 9 new checks cover the radio group, Close and Escape, the signed-in sheet, Sign out and the Admin badge, and 2 router checks cover `returnTo`.
+
+**Not tested.** Safari and a real phone keyboard. The 320 px width for this screen. Focus trapping was tested in jsdom for the sheet only through Escape and the buttons, not Tab order in a browser.
+
+Tests: web 217/217, production build OK. Server tests: see the final summary. Screenshots in `phase-5/`.
