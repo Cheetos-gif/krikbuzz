@@ -47,7 +47,7 @@ Only two runtime dependencies exist: `react` and `react-dom`. Everything else is
 | `web/public/config.js` | Runtime backend address (empty by default). The container image rewrites it at start-up |
 | `web/public/sw.js` | Service worker: caches the app shell so it opens offline. Never touches API or WebSocket |
 | `web/public/manifest.webmanifest` | Installable app: name "Krikbuzz Live", `display: standalone`, portrait, background and theme `#0b1220`, icons 192 and 512 (`purpose: "any maskable"` on both) |
-| `web/public/icon-192.png`, `icon-512.png` | App icons |
+| `web/public/icon-v2-*.png`, `apple-touch-icon-v2.png`, `favicon-v2-*.png` | App icons (the "Big K", see `docs/redesign/icon/ICON.md`). The old `icon-192.png` and `icon-512.png` are kept so that anything still asking for them gets an image |
 | `web/vercel.json` | Vercel build and headers (`nosniff`, referrer policy, service worker not cached) |
 | `web/docker/nginx.conf` | Container hosting. **Sets a strict Content-Security-Policy**, see "Must not break" |
 

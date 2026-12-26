@@ -6,8 +6,8 @@
 // that shows it can start.
 //
 // Bump VERSION to throw away everything cached by an older version.
-const VERSION = 'krikbuzz-shell-v2-redesign';
-const SHELL = ['/', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const VERSION = 'krikbuzz-shell-v3-icon';
+const SHELL = ['/', '/manifest.webmanifest', '/icon-v2-192.png', '/icon-v2-512.png', '/icon-v2-maskable-192.png', '/icon-v2-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
