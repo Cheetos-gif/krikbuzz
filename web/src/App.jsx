@@ -1,4 +1,5 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { LiveTop } from './components/LiveTop.jsx';
 import { Opening } from './components/Opening.jsx';
 import { PinnedBar } from './components/PinnedBar.jsx';
 import { PredictionSync } from './components/PredictionSync.jsx';
@@ -10,6 +11,7 @@ import { overBalls } from './lib/format.js';
 import { live } from './lib/liveStore.js';
 import { SEEN_KEY, shouldOpen } from './lib/opening.js';
 import { router, titleFor } from './lib/route.js';
+import { useMinWidth } from './lib/useMinWidth.js';
 import { useAuth, useLive, useRoute } from './lib/useStore.js';
 import { AccountView } from './views/AccountView.jsx';
 import { AskView } from './views/AskView.jsx';
@@ -47,6 +49,9 @@ export default function App() {
   const hasBalls = useLive((s) => s.balls.length > 0);
   const auth = useAuth();
   const view = useRoute();
+  // From 1000px the score card, this over and the batters are ONE shared panel on the left of every tab. It is drawn once
+  // (not hidden copies), and the phone layout below 1000px is exactly what it was.
+  const wide = useMinWidth(1000);
   // Signed in, Account is a sheet over the screen the fan came from, so that screen stays on show behind it. Signed
   // out, Account is a full-screen sign in and covers everything. `shown` is the screen drawn underneath.
   const shown = view === 'account' && auth.user ? router.returnTo() : view;
@@ -103,7 +108,7 @@ export default function App() {
   const stale = isStale(status, everLive);
   const onTab = shown === 'predict' || shown === 'chat' || shown === 'ask';
   // Match shows the pinned bar once the score card is scrolled away. The other three tabs always show it.
-  const pinnedShown = hasBalls && ((shown === 'match' && !cardInView) || onTab);
+  const pinnedShown = hasBalls && !wide && ((shown === 'match' && !cardInView) || onTab);
 
   // Tapping the tab you are on scrolls Match back to the top. Any other tab changes the address.
   const select = (id) => {
@@ -123,7 +128,7 @@ export default function App() {
   );
 
   return (
-    <div className="app" data-pinned={onTab && hasBalls ? '' : undefined} data-account={view === 'account' ? '' : undefined}>
+    <div className="app" data-pinned={onTab && hasBalls && !wide ? '' : undefined} data-account={view === 'account' ? '' : undefined}>
       <a
         className="skip-link"
         href="#content"
@@ -137,7 +142,7 @@ export default function App() {
       {ready && <PredictionSync token={auth.token} />}
       <PinnedScore shown={pinnedShown} stale={stale} />
       {opening === 'show' && <Opening onDone={closeOpening} />}
-      {shown === 'match' && (
+      {(shown === 'match' || wide) && (
         <header className="topbar">
           <p className="brand">Krikbuzz</p>
           <ConnectionBadge status={status} everLive={everLive} />
@@ -148,7 +153,7 @@ export default function App() {
       )}
 
       <main id="content" ref={mainRef} tabIndex={-1}>
-        {onTab && status !== 'live' && (
+        {onTab && !wide && status !== 'live' && (
           <div className="status-row">
             <ConnectionBadge status={status} everLive={everLive} />
           </div>
@@ -184,11 +189,19 @@ export default function App() {
         {status === 'error' && <ErrorState message={error} onRetry={live.retry} />}
         {status === 'loading' && !hasMatch && <Skeleton lines={4} label="Loading the match" />}
 
-        {panel('match', ready && <MatchView auth={auth} goAccount={goAccount} live={live} stale={stale} onScoreVisibility={onScoreVisibility} />)}
-        {panel('predict', ready && <PredictView auth={auth} live={live} goAccount={goAccount} />)}
-        {panel('chat', ready && <ChatView auth={auth} live={live} goAccount={goAccount} />)}
-        {panel('ask', <AskView auth={auth} />)}
-        {panel('account', <AccountView auth={auth} authStore={authStore} onDone={() => router.navigate(router.returnTo())} />)}
+        {/* "stage" is invisible on a phone (display: contents). From 1000px it is two columns: the live panel, then the tab. */}
+        <div className="stage">
+          {wide && ready && (
+            <aside className="live-panel" aria-label="Live score">
+              <LiveTop stale={stale} />
+            </aside>
+          )}
+          {panel('match', ready && <MatchView auth={auth} goAccount={goAccount} live={live} stale={stale} onScoreVisibility={onScoreVisibility} wide={wide} />)}
+          {panel('predict', ready && <PredictView auth={auth} live={live} goAccount={goAccount} />)}
+          {panel('chat', ready && <ChatView auth={auth} live={live} goAccount={goAccount} />)}
+          {panel('ask', <AskView auth={auth} />)}
+          {panel('account', <AccountView auth={auth} authStore={authStore} onDone={() => router.navigate(router.returnTo())} />)}
+        </div>
       </main>
 
       <TabBar view={shown} onSelect={select} inert={view === 'account'} />

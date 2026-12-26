@@ -80,3 +80,9 @@ Tests: web 217/217, production build OK, server 329/330 (the one failure is the 
 - **Theme colour:** `index.html` and the manifest now use the ink `#0B0D0C` (was the old blue). `VERSION` in `sw.js` was bumped before this branch.
 - **Accessibility pass** (script over every tab at 390 px): no control without a name, no duplicate ids, no focusable control inside `aria-hidden`, nothing under 40 px, headings in order. Speed: layout shift 0.024 over the first 6 s of a fresh load (under 0.1); production JS 95 KB gzipped.
 - **Known limit:** content above the feed (the over strip) can change height as balls arrive. Chrome compensates with scroll anchoring; Safari may move the page by a few pixels.
+
+## Laptop layout (replaces the first wide-screen version)
+
+From 1000px: a left sticky live panel (score card, this over, batters and bowler, Full scorecard), drawn once for Match, Predict, Chat and Ask (`LiveTop` in `components/LiveTop.jsx`, chosen in `App` with `useMinWidth(1000)`), and the tab on the right. The tab bar is centred under the right column; the page keeps 108px free below. Below 1000px the DOM and CSS are as before: the only differences are an invisible `.stage` wrapper (`display: contents`) and `LiveTop` holding the same elements in the same order. Measured at 390px before and after: same box positions and widths on all four tabs.
+
+Checked in Chrome at 1000x650, 1366x620, 1440x750, 1536x700 and 1920x950, on all four tabs and Sign in (`progress/laptop/`): the live panel fits at every size (scrollHeight not above clientHeight), no sideways scroll, the chat and ask boxes and the Predict Lock in button are clear of the tab bar, and the panel stays on the same pixel column when the tab changes (`scrollbar-gutter: stable`). Typed chat text, saved scroll positions, the "new ball" pill and one single score card in the page all held.

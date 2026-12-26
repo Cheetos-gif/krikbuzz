@@ -146,6 +146,22 @@ Connection badges, caught-up notice, offline, loading, error, empty. The skeleto
 - `prefers-reduced-motion`: no opening, no wipes, no scroll animation. A wicket or six still shows as a still card.
 - No new runtime dependencies. CSS does all of this.
 
-## 11. Wide screens (not in the mockup)
+## 11. Laptops and wide screens (from 1000px; replaces the earlier version of this section)
 
-From 1000px: Match becomes two columns, score card to quick prediction on the left (about 420px, sticky) and summary and feed on the right (about 560px). The other tabs are one centred 520px column. The tab bar is a centred 420px pill. Sign in puts the artwork on the left half and the form on the right. The opening keeps its phone proportions, centred on full-screen lime. Below 1000px, one centred column of 480px at most.
+Below 1000px nothing changes: one centred column of 480px at most, exactly as in the phone sections above.
+
+From 1000px every tab has **two columns**, about 420px and 560px, centred, with 24px between them.
+
+**Left, on Match, Predict, Chat and Ask: one sticky live panel.** Score card, this over, both batters and the bowler, and the Full scorecard button. It is drawn **once** for all tabs (the app decides with a media query in JavaScript, so there is no hidden second copy, no duplicate ids or labels), it stays exactly where it is when the tab changes, and it owns the SIX and OUT takeover, so a takeover can only appear once. Below 1000px the same parts sit at the top of Match, as before.
+
+**Right, by tab:**
+- Match: quick prediction, AI summary, then ball by ball.
+- Predict: the over picker and ranges, then the rule line, your picks and the leaderboard.
+- Chat: the messages fill the height and the box you type in is always visible at the bottom.
+- Ask: question box, suggestions and answers.
+
+**Fit.** The whole live panel must fit without being cut off at 1366x768, 1440x900 and 1536x864, allowing for the browser's own bars (tested at about 1366x620, 1440x750 and 1536x700). Under 780px of height the panel tightens its spacing and the big numerals shrink; Predict's card is shorter. If the screen is shorter still, the panel scrolls by itself (it never grows past the screen).
+
+**Tab bar.** The floating pill (420px) is centred under the **right** column, not the page, so it never covers the live panel. The page keeps 108px free at the bottom, and Chat and Ask panes stop above it, so it never covers the last content or the chat input. The pinned score bar and the second connection badge are not used (the live panel and the header already show them).
+
+**Sign in.** Artwork on the left half, form on the right half, as before. **Opening:** keeps its phone proportions, centred on full-screen lime.
