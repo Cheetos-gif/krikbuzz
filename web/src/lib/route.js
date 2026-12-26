@@ -34,6 +34,9 @@ export function createRouter({ win = globalThis.window } = {}) {
   if (win?.history && 'scrollRestoration' in win.history) win.history.scrollRestoration = 'manual';
   const scrolls = {};
   const listeners = new Set();
+  // The screen the fan was on when they opened Account (sign in, or the account sheet). After signing in or closing it
+  // they go back there, to the same Predict range or half-typed chat message, because every screen stays mounted.
+  let cameFrom = null;
 
   // Fires for a click on a tab AND for the Back button: both only change the address.
   const onHashChange = () => {
@@ -41,6 +44,7 @@ export function createRouter({ win = globalThis.window } = {}) {
     const next = parseHash(win.location.hash);
     if (next === view) return;
     scrolls[view] = win.scrollY ?? 0; // still the old screen's position: React has not re-rendered yet
+    if (next === 'account') cameFrom = view;
     view = next;
     listeners.forEach((l) => l());
   };
@@ -62,6 +66,8 @@ export function createRouter({ win = globalThis.window } = {}) {
       return true;
     },
     scrollOf: (name) => scrolls[name] ?? 0,
+    // Where to go when Account is done: the screen it was opened from, or Match if the address was typed in.
+    returnTo: () => cameFrom ?? 'match',
     // Forget where a screen was scrolled, so the next visit starts at its top (used by "back to the score").
     resetScroll(name) {
       delete scrolls[name];

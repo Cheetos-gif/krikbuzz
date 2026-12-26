@@ -127,6 +127,26 @@ describe('router', () => {
     expect(router.scrollOf('ask')).toBe(0); // a screen never visited starts at the top
   });
 
+  it('remembers which screen Account was opened from, so signing in returns the fan there', () => {
+    const win = fakeWindow();
+    const router = createRouter({ win });
+    router.subscribe(() => {});
+    expect(router.returnTo()).toBe('match'); // nothing opened yet
+    win.setHashFromOutside('#/predict');
+    win.setHashFromOutside('#/account');
+    expect(router.returnTo()).toBe('predict');
+    win.setHashFromOutside('#/chat');
+    win.setHashFromOutside('#/account');
+    expect(router.returnTo()).toBe('chat'); // the newest visit wins
+  });
+
+  it('goes to Match when the account address was typed in or reloaded, because nothing came before it', () => {
+    const win = fakeWindow('#/account');
+    const router = createRouter({ win });
+    expect(router.getSnapshot()).toBe('account');
+    expect(router.returnTo()).toBe('match');
+  });
+
   it('resetScroll makes the next visit to a screen start at its top', () => {
     const win = fakeWindow();
     const router = createRouter({ win });
