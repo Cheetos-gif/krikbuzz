@@ -92,6 +92,9 @@ describe('"over" mode: one call for the whole finished over', () => {
     const cap = captureMessages();
     const service = make();
     const results = [];
+    // Hold the fake AI's reply open, so the "template first" checks on the sixth ball do not race the reply. The real
+    // order is: template saved and announced at once, AI line replaces it later. Nothing below is relaxed.
+    groq.model(PRIMARY, { hang: true });
     for (const rng of [DOT, SINGLE, FOUR, SIX, DOT, DOT]) {
       const ball = await bowlBall(pool, 'demo', rng);
       const out = await service.handleBall(ball);
@@ -104,6 +107,8 @@ describe('"over" mode: one call for the whole finished over', () => {
         assert.equal(groq.requests.length, 0, 'no AI call until the over is over');
       }
     }
+    while (groq.requests.length < 1) await new Promise((r) => setTimeout(r, 5)); // the one call has arrived and is being held
+    groq.release();
     const outcomes = await finish(results);
     cap.stop();
 
