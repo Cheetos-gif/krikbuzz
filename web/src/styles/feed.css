@@ -61,3 +61,13 @@
   background: var(--chalk); color: var(--ink); --ring: var(--ink); font-size: 15px; font-weight: 800;
   animation: rise 200ms ease-out;
 }
+
+/* ---- chapter scroll animation: the numeral swells and the line draws as the chapter scrolls into view ----
+   Scroll-driven CSS (no scroll listeners, no JavaScript). It only moves transform and stroke offset, so it cannot
+   change the layout or move the list. Browsers without animation-timeline simply show the finished chapter; reduced
+   motion turns every animation off (base.css). */
+@keyframes swell { from { transform: translateY(120px) scale(0.72); } }
+@supports (animation-timeline: view()) {
+  .chapter-num { animation: swell linear both; animation-timeline: view(); animation-range: entry 0% cover 48%; }
+  .chapter-line path { animation: draw linear both; animation-timeline: view(); animation-range: entry 20% cover 58%; }
+}
