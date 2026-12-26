@@ -1,8 +1,8 @@
 /* ---- the page: one centred column ---- */
 .app { max-width: var(--column); margin: 0 auto; }
-.topbar { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 20px; }
+.topbar { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px; }
 .brand { margin-right: auto; font-size: 20px; font-weight: 800; font-stretch: 110%; }
-.topbar .account { min-height: 44px; padding: 0 16px; border-radius: 22px; font-size: 15px; font-weight: 700; }
+.topbar .account { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 
 main {
   display: grid; gap: var(--gutter); align-content: start;

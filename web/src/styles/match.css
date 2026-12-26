@@ -14,6 +14,7 @@
 .score-card[data-stale] { background: var(--muted); } /* a score that may be old must not look live */
 .score-top { display: flex; justify-content: space-between; gap: 12px; font-size: 16px; font-weight: 500; }
 .score-top .team { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+.score-top > span:last-child { white-space: nowrap; }
 .score-big {
   flex: 1; display: flex; align-items: baseline; justify-content: flex-start; white-space: nowrap; margin: 6px 0 12px -4px;
   font-weight: 900; font-stretch: 80%; line-height: 0.8; letter-spacing: -0.04em;
