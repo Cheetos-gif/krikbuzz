@@ -11,7 +11,7 @@ RUN npm run build
 
 # ---- serve it -----------------------------------------------------------------------------------
 # The "unprivileged" nginx runs as a non-root user and listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 # Apply security patches released after the base image was built, then drop back to the unprivileged user.
 USER root
 RUN apk upgrade --no-cache
